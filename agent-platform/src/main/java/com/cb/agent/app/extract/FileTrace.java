@@ -23,7 +23,7 @@ import java.util.Set;
  *   "fields": {"姓名": {…, "locator": {"file_id": "f_3b1c…", "file_hash": "sha256:3b1c…", "origin": "OCR", …}}}
  * </pre>
  *
- * <p><b>这里的"文件"是提交上来的识别结果，不是扫描件或 PDF 原件。</b>原件现在还不经过平台
+ * <p><b>这里的"文件"是提交上来的识别结果（或者 txt），不是扫描件或 PDF 原件。</b>原件现在还不经过平台
  * （要到读取 PDF、图片的阶段），所以哈希能回答的是"这个值是从哪一份识别结果里抽出来的"。
  *
  * <p>一条证据跨了页、而且两页各是一个文件时，{@code file_id} 给的是证据开头那一页的文件；
@@ -37,6 +37,8 @@ final class FileTrace {
     /**
      * 一份文档出自哪几个文件（文件名），按页的先后。
      *
+     * <p>有页的来源在每一页上记着文件；txt 没有页，文件记在读取报告里。
+     *
      * @return 读取器没有记下来时（识别结果里没有页码）是空列表
      */
     static List<String> fileNames(Document doc) {
@@ -46,6 +48,7 @@ final class FileTrace {
                 names.add(page.file());
             }
         }
+        names.addAll(doc.report().files());
         return new ArrayList<>(names);
     }
 

@@ -1,0 +1,62 @@
+{
+  "name": "html_table",
+  "title": null,
+  "page_count": null,
+  "blocks": [
+    {
+      "id": 0,
+      "kind": "text",
+      "label": "text",
+      "text": "下面是一张写成 HTML 的表格，占了好几行。",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 18,
+      "table": null
+    },
+    {
+      "id": 1,
+      "kind": "table",
+      "label": "table",
+      "text": "| 姓名 | 部门 |\n| --- | --- |\n| 周明远 | 综合科 |",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 21,
+      "table": {
+        "rows": [
+          [
+            "姓名",
+            "部门"
+          ],
+          [
+            "周明远",
+            "综合科"
+          ]
+        ],
+        "header_rows": 1,
+        "explicit_header": false
+      }
+    },
+    {
+      "id": 2,
+      "kind": "text",
+      "label": "text",
+      "text": "表格到此结束，后面是正文。",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 13,
+      "table": null
+    }
+  ]
+}

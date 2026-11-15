@@ -14,7 +14,8 @@
 | 3 | 字段定义、提示词、数值与核对、模型客户端 | 已完成 |
 | 4 | 按 skill 定义完成抽取 | 已完成，用真实模型跑过示例任免表；出处的精度还没收尾（见下） |
 | 5 | 批量 HTTP 接口、异步任务、文件存储、观测、规则路由 | 已完成（单实例文件存储），使用方法见 [阶段五教程](docs/03-batch-http.md) |
-| 6 及以后 | 见方案第 19 节 | 未开始 |
+| 6 | 读取其他识别结果：txt、Xiaomi-OCR | 已完成，使用方法见 [阶段六教程](docs/04-read-txt-xiaomi-ocr.md)；真实的 Xiaomi-OCR 结果和真实模型读 txt 的效果还没有验证（见下） |
+| 7 及以后 | 见方案第 19 节 | 未开始 |
 
 阶段 4 在真实模型上的验证（2026-11-12，内网的 `cb-llm`，示例任免表）：
 
@@ -34,7 +35,21 @@
 
 阶段 5 已在 2026-11-13 验收：JDK 21 下 `mvn package` 通过，276 项测试全部成功；使用打包后的 JAR 和本机假模型实际跑过教程的演示脚本及 curl 步骤，验证批量部分成功、幂等、multipart、结果溯源、指标和任务清理。测试与演示都不依赖真实模型服务。
 
-**当前部署是单个实例、本机文件存储。** 文件哈希指向提交的 OCR JSON；原始 PDF、扫描件的留存和展示会在后续读取阶段接入。证据位置仍到版面块（`BLOCK`），值本身的精细位置（单元格、字）等待读取器提供，因此 `value_regions` 仍为空。
+阶段 6 提供了这些功能：
+
+- 读 Xiaomi-OCR 的识别结果（`.json`）和纯文本（`.txt`）。格式自动判断：同样是 `.json`，按内容分出是哪个引擎的结果；一个目录里可以混着几种来源。
+- 命令行（`inspect`、`chunks`、`extract`）和 HTTP 接口都能用。HTTP 的 JSON 请求里 txt 可以直接写在 `text` 里，`format` 可以指定格式，指定了而内容对不上时回 400。
+- Xiaomi-OCR 没有坐标，出处只到页（`PAGE`）；两页的表格列数相同时拼成一张，每一行仍记着自己在第几页。
+- txt 没有页，出处是行号（`LINE`）：结果里是 `lines`，`locator` 里是 `line`、`line_end`。标题、表格、段落按规则认。
+
+阶段 6 在 2026-11-14 验收：JDK 21 下 `mvn package` 通过，363 项测试全部成功；用打包后的 JAR 和本机假模型实际跑过教程里的命令行和 HTTP 步骤。还没有做到的：
+
+- **真实的 Xiaomi-OCR 结果只读过仓库根目录那一份**（`Xiaomi-ocr.json`，两页的任免表）。它读成标题、两张表和一段正文：两页的表分别是 7 列和 6 列，所以没有拼。教程和测试用的示例是照着它的样子造的虚构数据。
+- **Xiaomi-OCR 丢掉单元格里的换行，这一点读取器补不回来。** 简历这类一格多行的内容会连成一片，抽出来的状态仍是 `ok`，要人工复核（方案 7.11 的问题 2）。
+- **真实模型读 txt 和 Xiaomi-OCR 结果的效果没有测过。** 假模型只认表格写法，txt 示例在它上面是 14 项通过、12 项未找到，这个数字说明不了真实模型。
+- txt 的结构是按规则猜的（方案 7.9），编号不规范、用空格对齐的表格会认不出来。
+
+**当前部署是单个实例、本机文件存储。** 文件哈希指向提交的识别结果或 txt；原始 PDF、扫描件的留存和展示会在后续读取阶段接入。证据位置最细到版面块（PaddleOCR-VL 是 `BLOCK`，Xiaomi-OCR 是 `PAGE`，txt 是 `LINE`），值本身的精细位置（单元格、字）等待读取器提供，因此 `value_regions` 仍为空。
 
 规则路由只实现方案 9.4 的第一级。模型分类、按调用方授权、场景码和 Skill 中心按后续阶段实施；HTTP 不支持回调，也不接受调用方指定模型地址、skill 目录或并发数。
 
@@ -99,7 +114,7 @@ java -jar target/agent-platform-0.1.0-SNAPSHOT.jar serve
 
 默认监听 `http://127.0.0.1:8080`，只接受本机连接；向其他机器开放时必须配置 `AGENT_API_TOKEN`。模型地址、端口、存储、上传上限和并发等配置见 `application.yml`。HTTP 请求不能覆盖模型和存储配置。
 
-详细的步骤和输出的解释：读取见 [docs/01-read-paddleocr-vl.md](docs/01-read-paddleocr-vl.md)，命令行抽取见 [docs/02-extract-by-skill.md](docs/02-extract-by-skill.md)，HTTP 批量抽取、存储和观测见 [docs/03-batch-http.md](docs/03-batch-http.md)。
+详细的步骤和输出的解释：读取见 [docs/01-read-paddleocr-vl.md](docs/01-read-paddleocr-vl.md) 和 [docs/04-read-txt-xiaomi-ocr.md](docs/04-read-txt-xiaomi-ocr.md)，命令行抽取见 [docs/02-extract-by-skill.md](docs/02-extract-by-skill.md)，HTTP 批量抽取、存储和观测见 [docs/03-batch-http.md](docs/03-batch-http.md)。
 
 ## 测试
 

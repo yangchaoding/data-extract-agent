@@ -11,11 +11,17 @@ import java.util.regex.Pattern;
  *
  * <p>一组文件相当于命令行里给的一个文件或一个目录：PaddleOCR-VL 每页存一个 JSON 时，同一份文档的几页放在一组里；
  * 一组里放了几份文档的文件时，按识别时的原始文件名分开，规则和读目录相同。
+ * Xiaomi-OCR 的 JSON 和 txt 都是一个文件一份文档。
  *
- * @param name  文档名；null 表示按文件里的信息取。只有这一组读出来正好是一份文档时才能指定
- * @param files 这一组里的文件，至少一个，名字不能重复
+ * @param name   文档名；null 表示按文件里的信息取。只有这一组读出来正好是一份文档时才能指定
+ * @param files  这一组里的文件，至少一个，名字不能重复
+ * @param format 调用方说这一组是什么格式（读取器的名字，例如 {@code xiaomi-ocr-json}）；null 表示自动判断。
+ *               指定了的话，读出来不是这种格式就报错，不悄悄按别的格式读
  */
-public record InputGroup(String name, List<InputFile> files) {
+public record InputGroup(String name, List<InputFile> files, String format) {
+
+    /** 能接收的文件扩展名：识别结果的 JSON，和纯文本。 */
+    public static final List<String> SUFFIXES = List.of(".json", ".txt");
 
     /** 文件名里允许的样子：字母（含中文）、数字、点、横线、下划线，不以点开头。存储那一层用的是同一个规则。 */
     private static final Pattern SAFE = Pattern.compile("[\\p{L}\\p{N}_-][\\p{L}\\p{N}._-]{0,149}");
@@ -35,6 +41,11 @@ public record InputGroup(String name, List<InputFile> files) {
         }
     }
 
+    /** 格式自动判断的一组文件。 */
+    public InputGroup(String name, List<InputFile> files) {
+        this(name, files, null);
+    }
+
     /**
      * 一个文件。
      *
@@ -47,8 +58,10 @@ public record InputGroup(String name, List<InputFile> files) {
             if (name == null || !SAFE.matcher(name).matches()) {
                 throw new IllegalArgumentException("文件名不对：" + name);
             }
-            if (!name.toLowerCase(Locale.ROOT).endsWith(".json")) {
-                throw new IllegalArgumentException("文件 " + name + " 不是 .json。现在只能读 PaddleOCR-VL 的识别结果（JSON）");
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (SUFFIXES.stream().noneMatch(lower::endsWith)) {
+                throw new IllegalArgumentException("文件 " + name + " 的扩展名不是 .json 或 .txt。"
+                        + "现在能读的是 PaddleOCR-VL、Xiaomi-OCR 的识别结果（.json）和纯文本（.txt）");
             }
         }
     }

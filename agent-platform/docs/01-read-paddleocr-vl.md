@@ -10,7 +10,7 @@
 - 抽取结果不对劲的时候，回来看模型看到的到底是什么。后面的抽取只能看到这里读出来的内容，这里读错了，怎么调字段定义都没用。
 - 要把读出来的结构交给别的程序（加 `--json`）。
 
-**现在还不能用它读的：** PDF、图片、Word、Excel、OFD、txt，以及 Xiaomi-OCR 的输出。这些在后面的阶段做，进度见 [总目录](README.md)。
+**Xiaomi-OCR 的识别结果和 txt 也能读**，命令相同，格式自动判断，见 [04-read-txt-xiaomi-ocr.md](04-read-txt-xiaomi-ocr.md)。**现在还不能读的：** PDF、图片、Word、Excel、OFD。这些在后面的阶段做，进度见 [总目录](README.md)。
 
 **读取时做了这些事：**
 
@@ -322,7 +322,7 @@ Document doc = new PaddleOcrVlJsonReader().fromResult(result, "文档名", "来�
 | `level` | 标题的层级，0 是文档标题；不是标题时是 `null` |
 | `path`、`lead` | 章节路径；前面的题注和单位说明 |
 | `tokens` | 估算的 token 数 |
-| `regions` | 在原件上的位置，每页一个：`page`、`box`（相对比例的 `[左, 上, 右, 下]`）、`granularity`（精确到哪一级，现在都是 `BLOCK`） |
+| `regions` | 在原件上的位置，每页一个：`page`、`box`（相对比例的 `[左, 上, 右, 下]`）、`granularity`（精确到哪一级，PaddleOCR-VL 的结果都是 `BLOCK`） |
 | `table` | 不是表格时是 `null`。是表格时有 `rows`（网格）、`header_rows`、`explicit_header`、`row_pages`（每一行在第几页） |
 
 示例文档里那张表的 `row_pages` 是：
@@ -346,9 +346,9 @@ Document doc = new PaddleOcrVlJsonReader().fromResult(result, "文档名", "来�
 | 构建时报 `本项目需要 JDK 21` | `mvn` 用的不是 JDK 21。按第 1 步设置 `JAVA_HOME` |
 | 打印出来的中文是乱码 | 终端不是 UTF-8。cmd 里先执行 `chcp 65001`，PowerShell 里先执行 `[Console]::OutputEncoding=[Text.Encoding]::UTF8` |
 | `错误：找不到输入: …` | 路径写错了。注意路径是相对当前目录的 |
-| `错误：不是 PaddleOCR-VL 的识别结果：找不到 parsing_res_list` | 这个 JSON 不是 PaddleOCR-VL 的输出。Xiaomi-OCR 的输出现在还读不了 |
-| `错误：没有能读这个输入的读取器` | 给的不是 JSON 文件。PDF、图片、Word、Excel 现在还读不了 |
-| `错误：目录里没有找到 PaddleOCR-VL 的 JSON 结果` | 目录里没有 JSON 文件，或者里面的 JSON 都不是识别结果 |
+| `错误：认不出这个输入的格式（不是 PaddleOCR-VL 的识别结果：找不到 parsing_res_list；不是 Xiaomi-OCR 的识别结果：…）` | 这个 JSON 既不是 PaddleOCR-VL 的输出，也不是 Xiaomi-OCR 的输出 |
+| `错误：没有能读这个输入的读取器` | 给的不是 `.json` 或 `.txt` 文件。PDF、图片、Word、Excel 现在还读不了 |
+| `错误：认不出这个输入的格式（目录里没有找到 PaddleOCR-VL 的 JSON 结果: …；…）` | 目录里的 JSON 都不是识别结果，也没有有内容的 txt |
 | 一份文档的几页被当成了几份文档 | 每页一个文件，文件里又没有 `input_path`。见"一份文档还是多份文档" |
 | 两页的表格没有拼成一张 | 对照"什么情况下两页的表格会拼成一张"逐条看。最常见的是两页的列数不一样，那是识别出来的表格结构不同 |
 | 每次运行要等十来秒 | 时间花在启动上，读文件本身很快。以后作为服务常驻运行就没有这个问题 |

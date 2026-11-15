@@ -8,9 +8,13 @@ import com.cb.agent.capability.document.model.LeadIn;
 import com.cb.agent.capability.document.model.PageInfo;
 import com.cb.agent.capability.document.model.PixelBox;
 import com.cb.agent.capability.document.model.Table;
+import com.cb.agent.capability.document.reader.BlockAssembler;
+import com.cb.agent.capability.document.reader.BlockAssembler.Draft;
 import com.cb.agent.capability.document.reader.DocumentReader;
 import com.cb.agent.capability.document.reader.HeadingLeveler;
 import com.cb.agent.capability.document.reader.PlainText;
+import com.cb.agent.capability.document.reader.ReaderFiles;
+import com.cb.agent.capability.document.reader.UnrecognizedFormatException;
 import com.cb.agent.capability.document.table.TableParser;
 import com.cb.agent.capability.document.text.TextNorm;
 import com.cb.agent.core.trace.Box;
@@ -71,11 +75,6 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
 
     // ---- PaddleOCR-VL 的版面类别 → 归一化的类别 -------------------------------------------
 
-    private static final Set<String> HEADING_LABELS =
-            Set.of("doc_title", "paragraph_title", "abstract_title", "reference_title", "content_title");
-    private static final Set<String> CAPTION_LABELS = Set.of("table_title", "figure_title", "chart_title");
-    private static final Set<String> FOOTNOTE_LABELS = Set.of("footnote", "vision_footnote");
-    private static final Set<String> FORMULA_LABELS = Set.of("formula", "display_formula", "inline_formula");
     /** 页眉、页脚、侧边文字：同样的内容每页都有，只留第一次出现。 */
     private static final Set<String> MARGIN_LABELS = Set.of("header", "footer", "aside_text");
     /** 页码、公式编号、页眉页脚里的图：对抽取没有用，直接跳过。 */
@@ -83,18 +82,10 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
 
     // ---- 用到的正则 ---------------------------------------------------------------------
 
-    private static final int FLAGS = Pattern.UNICODE_CHARACTER_CLASS | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
-    /** "续表"字样：下一页表格上方常见的提示。 */
-    private static final Pattern CONTINUED = Pattern.compile("续上?表|[（(]\\s*续\\s*[)）]|^续$|continued|cont['’‘]d", FLAGS);
-    /** Markdown 的标题写法：开头的一到六个 #。 */
-    private static final Pattern HASHES = Pattern.compile("^\\s*(#{1,6})\\s+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern DIGITS = Pattern.compile("\\d+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern WORD_CHAR = Pattern.compile("\\w", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern RES_SUFFIX = Pattern.compile("_res$");
     private static final Pattern NUMBER_RUN = Pattern.compile("(\\d+)");
-
-    /** 字面的反斜杠加 n：PaddleOCR-VL 在表格单元格里用它表示换行。 */
-    private static final String LITERAL_NEWLINE = "\\n";
 
     private final JsonMapper mapper = JsonMapper.builder().build();
 
@@ -130,7 +121,7 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
         if (Files.isDirectory(path)) {
             List<Document> docs = readDirectory(path);
             if (docs.isEmpty()) {
-                throw new IllegalArgumentException("目录里没有找到 PaddleOCR-VL 的 JSON 结果: " + path);
+                throw new UnrecognizedFormatException("目录里没有找到 PaddleOCR-VL 的 JSON 结果: " + path);
             }
             return docs;
         }
@@ -230,7 +221,7 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
     /**
      * 把各种外层包装统一成"每页一个对象（里面有 parsing_res_list）"的列表。对应 {@code _unwrap_pages}。
      *
-     * @throws IllegalArgumentException 找不到 {@code parsing_res_list}，说明这不是 PaddleOCR-VL 的识别结果
+     * @throws UnrecognizedFormatException 找不到 {@code parsing_res_list}，说明这不是 PaddleOCR-VL 的识别结果
      */
     public List<JsonNode> unwrapPages(JsonNode data) {
         if (data != null && data.isArray()) {
@@ -263,7 +254,7 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
                 return List.of(data);
             }
         }
-        throw new IllegalArgumentException("不是 PaddleOCR-VL 的识别结果：找不到 parsing_res_list");
+        throw new UnrecognizedFormatException("不是 PaddleOCR-VL 的识别结果：找不到 parsing_res_list");
     }
 
     /**
@@ -283,7 +274,7 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
         boolean concatenated = pages.size() == 1 && integer(first.get("page_index")) == null
                 && declared != null && declared > 1;
 
-        Builder builder = new Builder();
+        BlockAssembler builder = new BlockAssembler();
         List<String> warnings = new ArrayList<>();
         Map<String, Draft> byGlobal = new HashMap<>();   // global_block_id → 块，用来处理已经合并过的跨页表格
         Set<String> seenMargins = new HashSet<>();        // 已经出现过的页眉页脚
@@ -332,7 +323,7 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
                     Draft target = (group != null && !group.equals(gid)) ? byGlobal.get(group) : null;
                     if (target != null && pageNo != null) {
                         target.pageEnd = Math.max(target.pageEnd == null ? 0 : target.pageEnd, pageNo);
-                        target.fragments.add(new Fragment(pageNo, bbox));
+                        target.fragments.add(new BlockAssembler.Fragment(pageNo, bbox));
                     }
                     continue;
                 }
@@ -340,13 +331,13 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
                     // 页眉页脚：去掉数字之后内容相同的只留第一次出现（"第 1 页"和"第 2 页"算相同）；只有页码的不要
                     String marginKey = TextNorm.squash(DIGITS.matcher(PlainText.of(content)).replaceAll(""));
                     if (WORD_CHAR.matcher(marginKey).find() && seenMargins.add(marginKey)) {
-                        addBlock(builder, label, content, pageNo, bbox, warnings);
+                        builder.addBlock(label, content, pageNo, bbox, warnings);
                     }
                     continue;
                 }
-                if (FOOTNOTE_LABELS.contains(label) || label.equals("seal")) {
+                if (BlockAssembler.FOOTNOTE_LABELS.contains(label) || label.equals("seal")) {
                     // 脚注和印章夹在两页的表格之间时，不影响表格的衔接，所以不改 atHead 和 tail
-                    addBlock(builder, label, content, pageNo, bbox, warnings);
+                    builder.addBlock(label, content, pageNo, bbox, warnings);
                     continue;
                 }
 
@@ -355,7 +346,7 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
                         && prevTail.label.equals("table") && prevTail.table != null
                         && similarWidth(prevTail.bbox, bbox)
                         && allRepeat(headNotes, prevTail)) {
-                    List<Table> parts = TableParser.fromContent(tableContent(content, warnings));
+                    List<Table> parts = TableParser.fromContent(BlockAssembler.tableContent(content, warnings));
                     if (parts.size() == 1) {
                         Table part = parts.get(0);
                         part.markSource(new Table.RowSource(pageNo, bbox));
@@ -364,7 +355,7 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
                             prevTail.tokens = TextNorm.estimateTokens(prevTail.text);
                             prevTail.pageEnd = pageNo;
                             if (pageNo != null) {
-                                prevTail.fragments.add(new Fragment(pageNo, bbox));
+                                prevTail.fragments.add(new BlockAssembler.Fragment(pageNo, bbox));
                             }
                             for (Draft note : headNotes) {
                                 builder.remove(note); // 续表上方重复的题注不再需要
@@ -380,15 +371,15 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
                 }
 
                 List<Draft> added;
-                if (!sawBody && i == 0 && builder.title == null && CAPTION_LABELS.contains(label)
-                        && looksLikeTitle(content)) {
+                if (!sawBody && i == 0 && builder.title() == null && BlockAssembler.CAPTION_LABELS.contains(label)
+                        && BlockAssembler.looksLikeTitle(content)) {
                     // 文档的第一个正文块被判成了图题或表题，而且不像表号、单位说明：把它当作文档标题
                     Draft title = builder.add(BlockKind.HEADING, label, TextNorm.oneLine(PlainText.of(content)),
                             pageNo, bbox, null, 0);
                     added = title == null ? List.of() : List.of(title);
                     warnings.add("文档最前面的块类别是 " + label + "，已当作文档标题：" + TextNorm.oneLine(PlainText.of(content), 40));
                 } else {
-                    added = addBlock(builder, label, content, pageNo, bbox, warnings);
+                    added = builder.addBlock(label, content, pageNo, bbox, warnings);
                 }
                 sawBody = true;
 
@@ -408,105 +399,11 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
 
         Integer pageCount = concatenated ? declared : (lastPage > 0 ? Integer.valueOf(lastPage) : null);
         List<Block> blocks = new ArrayList<>();
-        for (Draft draft : builder.blocks) {
-            blocks.add(draft.toBlock(pageInfos));
+        for (Draft draft : builder.blocks()) {
+            blocks.add(draft.toBlock(pageInfos, TextOrigin.OCR));
         }
-        return new Document(name, source, blocks, builder.title, pageCount,
+        return new Document(name, source, blocks, builder.title(), pageCount,
                 List.copyOf(pageInfos.values()), new IngestReport(NAME, warnings));
-    }
-
-    // ---- 一个块怎么变成 Block ------------------------------------------------------------
-
-    /**
-     * 按版面类别把一个原始块加进文档。对应 {@code _add_block}。
-     *
-     * @return 加进去的块。一个原始块里解析出几张表时会有几个；内容为空时是空列表
-     */
-    private List<Draft> addBlock(Builder builder, String label, String content, Integer page, PixelBox bbox,
-                                 List<String> warnings) {
-        List<Draft> added = new ArrayList<>();
-        if (HEADING_LABELS.contains(label)) {
-            Integer level = null;
-            Matcher m = HASHES.matcher(content);
-            if (m.find()) {
-                // 开了 format_block_content 时标题前面带着 #，层级已经写明了，不用再猜
-                level = m.group(1).length() - 1;
-                content = content.substring(m.end());
-            }
-            addIfPresent(added, builder.add(BlockKind.HEADING, label, TextNorm.oneLine(PlainText.of(content)),
-                    page, bbox, null, level));
-        } else if (label.equals("table") || label.equals("chart")) {
-            List<Table> tables = TableParser.fromContent(tableContent(content, warnings));
-            for (Table table : tables) {
-                table.markSource(new Table.RowSource(page, bbox));
-                addIfPresent(added, builder.add(BlockKind.TABLE, label, table.render(), page, bbox, table, null));
-            }
-            if (tables.isEmpty()) {
-                // 解析不出表格就按文字留下来，不能整块丢掉
-                addIfPresent(added, builder.add(BlockKind.TEXT, label, PlainText.of(content), page, bbox, null, null));
-            }
-        } else {
-            BlockKind kind;
-            if (CAPTION_LABELS.contains(label)) {
-                kind = BlockKind.CAPTION;
-            } else if (FOOTNOTE_LABELS.contains(label)) {
-                kind = BlockKind.FOOTNOTE;
-            } else if (FORMULA_LABELS.contains(label)) {
-                kind = BlockKind.FORMULA;
-            } else if (label.equals("seal")) {
-                kind = BlockKind.SEAL;
-            } else if (label.equals("content")) {
-                kind = BlockKind.TOC; // PaddleOCR-VL 里 content 这个类别指的是目录
-            } else {
-                kind = BlockKind.TEXT;
-            }
-            addIfPresent(added, builder.add(kind, label, PlainText.of(content), page, bbox, null, null));
-        }
-        return added;
-    }
-
-    private static void addIfPresent(List<Draft> list, Draft draft) {
-        if (draft != null) {
-            list.add(draft);
-        }
-    }
-
-    /**
-     * 解析表格之前先处理内容：HTML 表格里字面的 {@code \n} 换成 {@code <br>}，这样解析出来是真正的换行。
-     *
-     * <p>只处理 HTML 表格。OTSL 和管道文本里 {@code <br>} 不会被当成换行，换了反而多出一串字符。
-     */
-    private static String tableContent(String content, List<String> warnings) {
-        if (content.contains(LITERAL_NEWLINE) && content.toLowerCase(Locale.ROOT).contains("<table")) {
-            String note = "表格单元格里字面的 \\n 已按换行处理";
-            if (!warnings.contains(note)) {
-                warnings.add(note);
-            }
-            return content.replace(LITERAL_NEWLINE, "<br>");
-        }
-        return content;
-    }
-
-    /**
-     * 文档最前面被判成题注的这个块，看起来像不像文档标题。
-     *
-     * <p>真正的表题、图题一般带着表号（"表1 …"），或者是单位说明、"续表"字样，这些不能当标题。
-     * 标题一般不长。
-     */
-    private static boolean looksLikeTitle(String content) {
-        String text = TextNorm.oneLine(PlainText.of(content));
-        return !text.isEmpty() && TextNorm.length(text) <= 60
-                && !LeadIn.TABLE_NO.matcher(text).find()
-                && !LeadIn.UNIT_LINE.matcher(text).find()
-                && !CONTINUED.matcher(text).find();
-    }
-
-    /**
-     * 是不是"引子"：题注，或者单独成行的单位说明、表号。对应 {@code is_lead_in}。
-     * 它们说的是紧跟在后面的那个块，要和后面的内容放在一起。
-     */
-    private static boolean isLeadIn(Draft block) {
-        return LeadIn.is(block.kind, block.tokens, block.text);
     }
 
     /** 页首、表格之前的题注和说明，不算正文。对应 {@code _is_head_note}。 */
@@ -514,7 +411,7 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
         if (block.kind != BlockKind.CAPTION && block.kind != BlockKind.TEXT) {
             return false;
         }
-        return isLeadIn(block) || (TextNorm.length(block.text) <= 30 && CONTINUED.matcher(block.text).find());
+        return BlockAssembler.isLeadIn(block) || (TextNorm.length(block.text) <= 30 && BlockAssembler.CONTINUED.matcher(block.text).find());
     }
 
     /** 页首的这些说明是不是都在重复上一页那张表的题注（或者只是"续表"字样）。对应 {@code _repeats}。 */
@@ -524,7 +421,7 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
             leads.add(TextNorm.squash(lead));
         }
         for (Draft note : notes) {
-            boolean continued = TextNorm.length(note.text) <= 30 && CONTINUED.matcher(note.text).find();
+            boolean continued = TextNorm.length(note.text) <= 30 && BlockAssembler.CONTINUED.matcher(note.text).find();
             if (!continued && !leads.contains(TextNorm.squash(note.text))) {
                 return false;
             }
@@ -608,153 +505,8 @@ public final class PaddleOcrVlJsonReader implements DocumentReader {
         return slash >= 0 ? p.substring(slash + 1) : p;
     }
 
-    /**
-     * 文件名的自然排序：数字按大小比，不按字符比。这样 {@code page_10} 排在 {@code page_2} 后面。
-     * 对应 {@code _natural_key}。
-     */
+    /** 文件名的自然排序，见 {@link ReaderFiles#naturalCompare}。 */
     static int naturalCompare(String a, String b) {
-        List<String> ta = splitNumbers(a);
-        List<String> tb = splitNumbers(b);
-        for (int i = 0; i < Math.min(ta.size(), tb.size()); i++) {
-            String x = ta.get(i);
-            String y = tb.get(i);
-            // 拆出来的片段是"文字、数字、文字、数字…"交替的，所以同一个位置上要么都是数字，要么都是文字
-            int c = (i % 2 == 1)
-                    ? new BigInteger(x).compareTo(new BigInteger(y))
-                    : x.toLowerCase(Locale.ROOT).compareTo(y.toLowerCase(Locale.ROOT));
-            if (c != 0) {
-                return c;
-            }
-        }
-        return Integer.compare(ta.size(), tb.size());
-    }
-
-    /** 按数字串把名字拆开：{@code "a12b"} → {@code ["a", "12", "b"]}。偶数位是文字，奇数位是数字。 */
-    private static List<String> splitNumbers(String name) {
-        List<String> out = new ArrayList<>();
-        Matcher m = NUMBER_RUN.matcher(name);
-        int last = 0;
-        while (m.find()) {
-            out.add(name.substring(last, m.start()));
-            out.add(m.group(1));
-            last = m.end();
-        }
-        out.add(name.substring(last));
-        return out;
-    }
-
-    // ---- 读取过程中的中间状态 -------------------------------------------------------------
-
-    /** 一个块在某一页上的那一部分。跨页的表格每页一个。 */
-    private record Fragment(int page, PixelBox box) {
-    }
-
-    /**
-     * 还在读取过程中的块。读取时块的内容会变（拼接跨页表格时要改文字和页码），所以先用可变的对象，
-     * 全部读完再变成不可变的 {@link Block}。
-     */
-    private static final class Draft {
-        int id;
-        BlockKind kind;
-        String label;
-        String text;
-        Integer page;
-        Integer pageEnd;
-        PixelBox bbox;
-        Table table;
-        Integer level;
-        List<String> path;
-        List<String> lead;
-        int tokens;
-        final List<Fragment> fragments = new ArrayList<>();
-
-        Block toBlock(Map<Integer, PageInfo> pageInfos) {
-            // 每页一个位置。知道框和页面尺寸就给出相对比例的框，否则只给页码
-            Set<Region> regions = new LinkedHashSet<>();
-            for (Fragment f : fragments) {
-                Box box = f.box() == null ? null : f.box().toBox(pageInfos.get(f.page()));
-                regions.add(box == null ? Region.ofPage(f.page()) : Region.ofBox(f.page(), box, Granularity.BLOCK));
-            }
-            return new Block(id, kind, label, text, page, pageEnd, bbox, table, level, path, lead, tokens,
-                    List.copyOf(regions), TextOrigin.OCR);
-        }
-    }
-
-    /** 按阅读顺序收集块，同时维护标题的层级和章节路径。对应 {@code _Builder}。 */
-    private static final class Builder {
-        final List<Draft> blocks = new ArrayList<>();
-        String title;
-        private int nextId = 0;
-        private final HeadingLeveler leveler = new HeadingLeveler();
-        /** 当前所在的各级标题，从外到内。每一项是 {层级, 标题}。 */
-        private final List<Map.Entry<Integer, String>> stack = new ArrayList<>();
-        /** 紧挨在下一个块前面的题注和单位说明。 */
-        private List<String> lead = new ArrayList<>();
-
-        /**
-         * 加一个块。对应 {@code _Builder.add}。
-         *
-         * @param level 标题的层级；0 表示文档标题；null 表示按编号样式推断。不是标题时忽略
-         * @return 加进去的块；文字为空时不加，返回 null
-         */
-        Draft add(BlockKind kind, String label, String text, Integer page, PixelBox bbox, Table table, Integer level) {
-            text = TextNorm.strip(text);
-            if (text.isEmpty()) {
-                return null;
-            }
-            if (kind == BlockKind.HEADING) {
-                String heading = TextNorm.oneLine(text, 80);
-                boolean isDocTitle = label.equals("doc_title") || (level != null && level == 0);
-                if (isDocTitle && title == null && stack.isEmpty()) {
-                    level = 0;
-                    title = heading;
-                } else {
-                    if (isDocTitle) {
-                        level = 1; // 文档中途再出现的"文档标题"（附件、分册）按一级标题处理
-                    } else if (level == null) {
-                        level = leveler.level(heading);
-                    }
-                    level = Math.max(1, Math.min(level, 6));
-                    // 新标题的层级不比栈顶低时，栈顶的那些章节到此结束
-                    while (!stack.isEmpty() && stack.get(stack.size() - 1).getKey() >= level) {
-                        stack.remove(stack.size() - 1);
-                    }
-                    stack.add(Map.entry(level, heading));
-                }
-            } else {
-                level = null;
-            }
-            Draft block = new Draft();
-            block.id = nextId++;
-            block.kind = kind;
-            block.label = label;
-            block.text = text;
-            block.page = page;
-            block.bbox = bbox;
-            block.table = table;
-            block.level = level;
-            block.path = stack.stream().map(Map.Entry::getValue).toList();
-            block.lead = List.copyOf(lead);
-            block.tokens = TextNorm.estimateTokens(text);
-            if (page != null) {
-                block.fragments.add(new Fragment(page, bbox));
-            }
-            blocks.add(block);
-            // 题注和单位说明攒起来，交给它后面的那个块；遇到别的内容就清空
-            if (isLeadIn(block)) {
-                List<String> next = new ArrayList<>(lead);
-                next.add(text);
-                lead = next;
-            } else {
-                lead = new ArrayList<>();
-            }
-            return block;
-        }
-
-        /** 去掉一个已经加进去的块（续表上方重复的题注）。对应 {@code _Builder.remove}。 */
-        void remove(Draft block) {
-            blocks.removeIf(b -> b == block);
-            lead = new ArrayList<>();
-        }
+        return ReaderFiles.naturalCompare(a, b);
     }
 }

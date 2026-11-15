@@ -3,6 +3,9 @@ package com.cb.agent.api.http;
 import com.cb.agent.app.document.InputGroup;
 import com.cb.agent.app.document.UploadLimits;
 import com.cb.agent.app.extract.ExtractionRequest;
+import com.cb.agent.capability.document.reader.paddle.PaddleOcrVlJsonReader;
+import com.cb.agent.capability.document.reader.text.PlainTextReader;
+import com.cb.agent.capability.document.reader.xiaomi.XiaomiOcrJsonReader;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
 
@@ -23,7 +26,8 @@ import java.util.TreeSet;
  * <ul>
  *   <li>JSON：{@code documents} 是一个列表，每一项是一份文档 {@code {"name": 文档名, "files": [文件…]}}；
  *       每个文件是 {@code {"name": 文件名, "content": base64}}，或者 {@code {"name": 文件名, "json": 识别结果}}
- *       （识别结果直接嵌在请求里，不用先转成 base64）。</li>
+ *       （识别结果直接嵌在请求里，不用先转成 base64），或者 {@code {"name": 文件名, "text": 文字}}（txt 的全文）。
+ *       {@code format} 可以写明这一份是什么格式，不写就自动判断。</li>
  *   <li>multipart 表单：文件用 {@code files} 这个名字上传，可以有多个，它们算一组，相当于命令行里给了一个目录。</li>
  * </ul>
  *
@@ -33,10 +37,11 @@ import java.util.TreeSet;
 final class ApiRequests {
 
     private static final Set<String> DOCUMENT_KEYS = Set.of("name", "format", "files");
-    private static final Set<String> FILE_KEYS = Set.of("name", "content", "json");
+    private static final Set<String> FILE_KEYS = Set.of("name", "content", "json", "text");
     private static final Set<String> OPTION_KEYS = Set.of("chunkTokens", "contextTokens", "topK", "maxRounds", "route");
-    /** 现在唯一能读的格式。{@code format} 可以不写，写了就只能是这两个之一。 */
-    private static final Set<String> FORMATS = Set.of("auto", "paddle-ocr-vl-json");
+    /** {@code format} 可以不写，写了就只能是 auto 或者某个读取器的名字。 */
+    private static final Set<String> FORMATS = Set.of("auto", PaddleOcrVlJsonReader.NAME, XiaomiOcrJsonReader.NAME,
+            PlainTextReader.NAME);
 
     private ApiRequests() {
     }
@@ -84,8 +89,8 @@ final class ApiRequests {
         onlyKeys(node, DOCUMENT_KEYS, where);
         String format = text(node, "format", where);
         if (format != null && !FORMATS.contains(format)) {
-            throw new IllegalArgumentException(where + ".format 写的是 " + format
-                    + "。现在只能读 PaddleOCR-VL 的识别结果（JSON），这一项可以不写，或者写 auto");
+            throw new IllegalArgumentException(where + ".format 写的是 " + format + "。能写的有："
+                    + String.join("、", new TreeSet<>(FORMATS)) + "；这一项也可以不写，程序自己判断");
         }
         JsonNode files = node.get("files");
         if (files == null || !files.isArray() || files.isEmpty()) {
@@ -98,30 +103,41 @@ final class ApiRequests {
         JsonNode files = documentFiles(node, g);
         String where = "documents[" + g + "]";
         String name = documentName(text(node, "name", where));
+        String format = text(node, "format", where);
         List<InputGroup.InputFile> out = new ArrayList<>();
         for (int i = 0; i < files.size(); i++) {
             out.add(file(files.get(i), where + ".files[" + i + "]", fallbackName(g, i, files.size()), budget));
         }
-        return new InputGroup(name, out);
+        return new InputGroup(name, out, format == null || format.equals("auto") ? null : format);
     }
 
     private static InputGroup.InputFile file(JsonNode node, String where, String fallback, UploadBudget budget) {
         if (!node.isObject()) {
             throw new IllegalArgumentException(where + " 应该是一个对象：{\"name\": 文件名, \"content\": base64}，"
-                    + "或者 {\"name\": 文件名, \"json\": 识别结果}");
+                    + "或者 {\"name\": 文件名, \"json\": 识别结果}，或者 {\"name\": 文件名, \"text\": 文字}");
         }
         onlyKeys(node, FILE_KEYS, where);
-        String name = InputGroup.safeName(text(node, "name", where), fallback);
         JsonNode content = node.get("content");
         JsonNode inline = node.get("json");
+        JsonNode plain = node.get("text");
         boolean hasContent = content != null && !content.isNull();
         boolean hasInline = inline != null && !inline.isNull();
-        if (hasContent == hasInline) {
-            throw new IllegalArgumentException(where + " 要给出文件的内容：content（base64）和 json（直接嵌进来的识别结果）给一个，"
-                    + "不能都给，也不能都不给");
+        boolean hasPlain = plain != null && !plain.isNull();
+        if ((hasContent ? 1 : 0) + (hasInline ? 1 : 0) + (hasPlain ? 1 : 0) != 1) {
+            throw new IllegalArgumentException(where + " 要给出文件的内容：content（base64）、json（直接嵌进来的识别结果）、"
+                    + "text（txt 的全文）给一个，不能给几个，也不能都不给");
         }
+        // 没给文件名时：直接给文字的当作 txt，其余当作 JSON
+        String name = InputGroup.safeName(text(node, "name", where),
+                hasPlain ? fallback.substring(0, fallback.length() - ".json".length()) + ".txt" : fallback);
         byte[] bytes;
-        if (hasContent) {
+        if (hasPlain) {
+            if (!plain.isString()) {
+                throw new IllegalArgumentException(where + ".text 应该是字符串：txt 的全文");
+            }
+            bytes = plain.stringValue().getBytes(StandardCharsets.UTF_8);
+            budget.add(name, bytes.length);
+        } else if (hasContent) {
             if (!content.isString()) {
                 throw new IllegalArgumentException(where + ".content 应该是 base64 编码的字符串");
             }

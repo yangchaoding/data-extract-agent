@@ -11,7 +11,7 @@
 | 按 skill 定义抽取数据（例如干部任免审批表） | 已完成。用真实模型跑过示例任免表，结果和教程里的一致；教程里的输出是用假模型服务跑的，不在内网也能重现 | [02-extract-by-skill.md](02-extract-by-skill.md) |
 | 批量接口（HTTP）、异步任务、文件存储、观测 | 已完成并通过 HTTP 验收，单实例运行 | [03-batch-http.md](03-batch-http.md) |
 | 按标题和关键词自动选 skill（规则路由） | 已完成，选不出时返回候选与依据 | [03-batch-http.md](03-batch-http.md) |
-| 读取 txt、Xiaomi-OCR 的输出 | 未开始 | |
+| 读取 Xiaomi-OCR 的识别结果和纯文本（txt） | 已完成。真实的 Xiaomi-OCR 结果只读过一份；真实模型在这两种来源上的效果还没有测 | [04-read-txt-xiaomi-ocr.md](04-read-txt-xiaomi-ocr.md) |
 | 读取 Word、Excel、文字版 PDF、OFD | 未开始 | |
 | 扫描件和图片（调用 OCR） | 未开始 | |
 | 在原件上定位（溯源的展示） | 未开始 | |
@@ -30,7 +30,8 @@
 2. 照着 [01-read-paddleocr-vl.md](01-read-paddleocr-vl.md) 用自带的示例数据走一遍。
 3. 照着 [02-extract-by-skill.md](02-extract-by-skill.md) 把示例任免表抽一遍。手边没有模型服务也能走通，教程里有说明。
 4. 照着 [03-batch-http.md](03-batch-http.md) 启动服务，通过 HTTP 提交任免表与合同，查看路由、任务和结果。
-5. 换成你自己的识别结果再走一遍。
+5. 手上是 Xiaomi-OCR 的结果或 txt 时，看 [04-read-txt-xiaomi-ocr.md](04-read-txt-xiaomi-ocr.md)：用法相同，出处的精度不同。
+6. 换成你自己的识别结果再走一遍。
 
 ## 写教程的规矩
 

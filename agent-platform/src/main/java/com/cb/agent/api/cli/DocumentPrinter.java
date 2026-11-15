@@ -77,6 +77,13 @@ final class DocumentPrinter {
             kind += b.level() == 0 ? "（文档标题）" : "（" + b.level() + " 级）";
         }
         String where = b.pages().isEmpty() ? "页码未知" : "第" + b.pages() + "页";
+        for (Region r : b.regions()) {
+            if (r.paragraph() != null) {
+                // 按行定位的来源（txt）没有页码，说行号
+                where = r.paragraph().equals(r.lastParagraph()) ? "第" + r.paragraph() + "行"
+                        : "第" + r.paragraph() + "-" + r.lastParagraph() + "行";
+            }
+        }
         String box = b.bbox() == null ? "没有坐标"
                 : "框 [" + b.bbox().x1() + ", " + b.bbox().y1() + ", " + b.bbox().x2() + ", " + b.bbox().y2() + "]";
         out.printf("  [%d] %s | 类别 %s | %s | %d token | %s%n", b.id(), kind, b.label(), where, b.tokens(), box);
@@ -109,16 +116,24 @@ final class DocumentPrinter {
         out.println();
     }
 
-    /** 表格的概况：几行几列，表头几行，每一页各有几行。 */
+    /** 表格的概况：几行几列，表头几行，每一页各有几行。txt 里的表格没有页，说的是每一行有没有记着行号。 */
     private static String describeTable(Table t) {
+        String size = t.rows().size() + " 行 × " + t.nCols() + " 列，表头 " + t.headerRows() + " 行；";
+        int withLine = 0;
         Map<String, Integer> perPage = new LinkedHashMap<>();
         for (int i = 0; i < t.rows().size(); i++) {
             Table.RowSource s = t.rowSource(i);
-            String page = s == null || s.page() == null ? "页码未知" : "第" + s.page() + "页";
-            perPage.merge(page, 1, Integer::sum);
+            if (s != null && s.line() != null) {
+                withLine++;
+            }
+            perPage.merge(s == null || s.page() == null ? "页码未知" : "第" + s.page() + "页", 1, Integer::sum);
+        }
+        if (withLine == t.rows().size() && withLine > 0) {
+            // txt：表格的每一行对着文件里的一行
+            return size + "每一行都记着它在文件里的行号";
         }
         List<String> parts = new ArrayList<>();
         perPage.forEach((page, n) -> parts.add(page + " " + n + " 行"));
-        return t.rows().size() + " 行 × " + t.nCols() + " 列，表头 " + t.headerRows() + " 行；" + String.join("，", parts);
+        return size + String.join("，", parts);
     }
 }

@@ -4,6 +4,8 @@ import com.cb.agent.capability.document.model.Block;
 import com.cb.agent.capability.document.model.BlockKind;
 import com.cb.agent.capability.document.model.Document;
 import com.cb.agent.capability.document.reader.paddle.PaddleOcrVlJsonReader;
+import com.cb.agent.capability.document.reader.text.PlainTextReader;
+import com.cb.agent.capability.document.reader.xiaomi.XiaomiOcrJsonReader;
 import com.cb.agent.testsupport.Golden;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -79,5 +81,92 @@ class DocumentLoaderTest {
         assertTrue(e.getMessage().contains("没有能读这个输入的读取器"), e.getMessage());
         assertTrue(e.getMessage().contains(PaddleOcrVlJsonReader.NAME), "要告诉使用者现在支持什么：" + e.getMessage());
         assertFalse(e.getMessage().isBlank());
+    }
+
+    // ---- 几个读取器放在一起时怎么挑 ----------------------------------------------------------
+
+    private static final Path XIAOMI_SAMPLE = Path.of("samples", "personnel_form_xiaomi.json");
+    private static final Path TXT_SAMPLE = Path.of("samples", "personnel_form.txt");
+
+    /** 和正式装配（DocumentConfig）一样的三个读取器、一样的顺序。 */
+    private static DocumentLoader all() {
+        return new DocumentLoader(List.of(new PaddleOcrVlJsonReader(), new XiaomiOcrJsonReader(), new PlainTextReader()));
+    }
+
+    @Test
+    void 同样是json_按内容分出是哪个引擎的结果() {
+        assertEquals(PaddleOcrVlJsonReader.NAME, all().load(SAMPLE).get(0).report().reader());
+        assertEquals(XiaomiOcrJsonReader.NAME, all().load(XIAOMI_SAMPLE).get(0).report().reader());
+        assertEquals(PlainTextReader.NAME, all().load(TXT_SAMPLE).get(0).report().reader());
+    }
+
+    @Test
+    void 三种来源读同一张表_标题相同() {
+        for (Path sample : List.of(SAMPLE, XIAOMI_SAMPLE, TXT_SAMPLE)) {
+            assertEquals("干部任免审批表", all().load(sample).get(0).title(), sample.toString());
+        }
+    }
+
+    @Test
+    void 哪个读取器都不认的json_把各自的理由都说出来(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("config.json");
+        Files.writeString(file, "{\"debug\": true}", StandardCharsets.UTF_8);
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> all().load(file));
+        assertTrue(e.getMessage().contains("不是 PaddleOCR-VL 的识别结果"), e.getMessage());
+        assertTrue(e.getMessage().contains("不是 Xiaomi-OCR 的识别结果"), e.getMessage());
+    }
+
+    @Test
+    void json写坏了直接报错_不再去问下一个读取器(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("broken.json");
+        Files.writeString(file, "{\"pages\": [", StandardCharsets.UTF_8);
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> all().load(file));
+        assertTrue(e.getMessage().contains("不是合法的 JSON"), e.getMessage());
+        assertFalse(e.getMessage().contains("Xiaomi-OCR"), e.getMessage());
+    }
+
+    @Test
+    void 目录里混着几种来源_各读各的_合在一起(@TempDir Path dir) throws IOException {
+        Files.copy(SAMPLE, dir.resolve("paddle.json"));
+        Files.copy(XIAOMI_SAMPLE, dir.resolve("xiaomi.json"));
+        Files.copy(TXT_SAMPLE, dir.resolve("plain.txt"));
+        Files.writeString(dir.resolve("config.json"), "{\"debug\": true}", StandardCharsets.UTF_8);
+
+        List<Document> docs = all().load(dir);
+
+        // 按读取器的顺序：PaddleOCR-VL、Xiaomi-OCR、txt。哪个都不认的 config.json 跳过
+        assertEquals(List.of(PaddleOcrVlJsonReader.NAME, XiaomiOcrJsonReader.NAME, PlainTextReader.NAME),
+                docs.stream().map(d -> d.report().reader()).toList());
+        assertEquals(List.of("paddle", "xiaomi", "plain"), docs.stream().map(Document::name).toList());
+    }
+
+    @Test
+    void 目录里空的txt不妨碍读别的文件(@TempDir Path dir) throws IOException {
+        Files.copy(SAMPLE, dir.resolve("paddle.json"));
+        Files.writeString(dir.resolve("empty.txt"), "\n\n", StandardCharsets.UTF_8);
+
+        List<Document> docs = all().load(dir);
+
+        assertEquals(List.of("paddle"), docs.stream().map(Document::name).toList());
+    }
+
+    @Test
+    void 目录里只有一种来源时和以前一样(@TempDir Path dir) throws IOException {
+        Files.copy(XIAOMI_SAMPLE, dir.resolve("a.json"));
+
+        List<Document> docs = all().load(dir);
+
+        assertEquals(1, docs.size());
+        assertEquals(XiaomiOcrJsonReader.NAME, docs.get(0).report().reader());
+    }
+
+    @Test
+    void 目录里没有一个认识的文件时报错(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("config.json"), "{\"debug\": true}", StandardCharsets.UTF_8);
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> all().load(dir));
+        assertTrue(e.getMessage().contains("PaddleOCR-VL") && e.getMessage().contains("Xiaomi-OCR"), e.getMessage());
     }
 }

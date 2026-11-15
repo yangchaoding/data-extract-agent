@@ -42,6 +42,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -59,6 +60,8 @@ class HttpApiIntegrationTest {
     private static final int MAX_FILE_BYTES = 262_144;
     private static final int MAX_REQUEST_BYTES = 1_048_576;
     private static final Path FORM = Path.of("samples/personnel_form_1.6.json");
+    private static final Path XIAOMI = Path.of("samples/personnel_form_xiaomi.json");
+    private static final Path TXT = Path.of("samples/personnel_form.txt");
     private static final Path CONTRACT = Path.of("src/test/resources/fixtures/paddle/sample_contract");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final ControlledLlm LLM = new ControlledLlm(new RuleLlm(PersonnelFormRules.rules()));
@@ -188,6 +191,74 @@ class HttpApiIntegrationTest {
         String id = (String) body(submitted).get("id");
         assertEquals("succeeded", awaitTask(id).get("status"));
         assertEquals("接口样例", body(get(resultPath(id, 0))).get("document"));
+    }
+
+    @Test
+    void XiaomiOCR和txt也能提交_出处分别到页和到行() throws Exception {
+        Map<String, Object> xiaomi = Map.of("name", "小米样例", "format", "xiaomi-ocr-json", "files",
+                List.of(Map.of("name", "x.json", "json", JSON.readValue(Files.readAllBytes(XIAOMI), Object.class))));
+        Map<String, Object> txt = Map.of("files", List.of(Map.of("name", "form.txt", "text", Files.readString(TXT))));
+        HttpResponse<String> submitted = post("/api/v1/extractions", extraction(SKILL, null, xiaomi, txt));
+        assertEquals(202, submitted.statusCode(), submitted.body());
+        String id = id(submitted);
+        assertEquals("succeeded", awaitTask(id).get("status"));
+
+        // Xiaomi-OCR：和 PaddleOCR-VL 的那份示例抽出来一样多；出处有文件、有页，没有框
+        Map<String, Object> first = body(get(resultPath(id, 0)));
+        assertEquals("小米样例", first.get("document"));
+        assertEquals(22, map(first.get("summary")).get("ok"));
+        Map<String, Object> firstFile = maps(first.get("files")).getFirst();
+        assertEquals(List.of(1, 2), firstFile.get("pages"));
+        Map<String, Object> ocr = map(map(map(first.get("fields")).get("姓名")).get("locator"));
+        assertEquals(firstFile.get("id"), ocr.get("file_id"));
+        assertEquals("OCR", ocr.get("origin"));
+        assertEquals("PAGE", maps(ocr.get("evidence_regions")).getFirst().get("granularity"));
+        assertEquals(1, maps(ocr.get("evidence_regions")).getFirst().get("page"));
+
+        // txt：没有页，出处是行号；文件那一层照样有
+        Map<String, Object> second = body(get(resultPath(id, 1)));
+        assertEquals("form", second.get("document"));
+        assertEquals("林致远", map(second.get("data")).get("姓名"));
+        Map<String, Object> secondFile = maps(second.get("files")).getFirst();
+        assertEquals("form.txt", secondFile.get("name"));
+        assertEquals(List.of(), secondFile.get("pages"));
+        Map<String, Object> name = map(map(second.get("fields")).get("姓名"));
+        assertEquals("3", name.get("lines"));
+        assertFalse(name.containsKey("pages"));
+        Map<String, Object> plain = map(name.get("locator"));
+        assertEquals(secondFile.get("id"), plain.get("file_id"));
+        assertEquals("NATIVE", plain.get("origin"));
+        assertEquals(3, maps(plain.get("evidence_regions")).getFirst().get("line"));
+    }
+
+    @Test
+    void txt可以用multipart上传_切片预览里没有页数() throws Exception {
+        HttpResponse<String> response = multipart("/api/v1/chunks", Map.of(), List.of(upload(TXT)));
+        assertEquals(200, response.statusCode(), response.body());
+        Map<String, Object> document = maps(body(response).get("documents")).getFirst();
+        assertEquals("personnel_form", document.get("name"));
+        assertNull(document.get("pageCount"));
+        assertEquals(1, document.get("chunkCount"));
+
+        Map<String, Object> routing = map(maps(body(multipart("/api/v1/route", Map.of(), List.of(upload(XIAOMI))))
+                .get("documents")).getFirst().get("routing"));
+        assertEquals(SKILL, routing.get("skill"), "Xiaomi-OCR 读出来的标题一样能用来选 skill");
+    }
+
+    @Test
+    void 指定的格式和内容对不上_或者扩展名不认识时回400() throws Exception {
+        Map<String, Object> wrong = new LinkedHashMap<>(form(null));
+        wrong.put("format", "xiaomi-ocr-json");
+        HttpResponse<String> response = post("/api/v1/extractions", extraction(SKILL, null, wrong));
+        error(response, 400, "bad_request");
+        assertTrue(response.body().contains("paddle-ocr-vl-json"), response.body());
+        error(post("/api/v1/route", documents(wrong)), 400, "bad_request");
+
+        Map<String, Object> pdf = Map.of("files", List.of(Map.of("name", "scan.pdf", "content", "JVBERg==")));
+        HttpResponse<String> unsupported = post("/api/v1/extractions", extraction(SKILL, null, pdf));
+        error(unsupported, 400, "bad_request");
+        assertTrue(unsupported.body().contains(".txt"), unsupported.body());
+        assertTrue(tasks.list(null, 200).isEmpty());
     }
 
     @Test

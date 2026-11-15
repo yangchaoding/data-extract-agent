@@ -1,0 +1,69 @@
+{
+  "name": "spanned_cells",
+  "title": "审批表",
+  "page_count": 2,
+  "blocks": [
+    {
+      "id": 0,
+      "kind": "heading",
+      "label": "doc_title",
+      "text": "审批表",
+      "page": 1,
+      "page_end": null,
+      "bbox": null,
+      "level": 0,
+      "path": [],
+      "lead": [],
+      "tokens": 4,
+      "table": null
+    },
+    {
+      "id": 1,
+      "kind": "table",
+      "label": "table",
+      "text": "| 学历 | 全日制 | 大学 |\n| 学历 | 在职 | 研究生 |\n| --- | --- | --- |\n| 职务 | 综合科科长 | 综合科科长 |",
+      "page": 1,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 44,
+      "table": {
+        "rows": [
+          [
+            "学历",
+            "全日制",
+            "大学"
+          ],
+          [
+            "学历",
+            "在职",
+            "研究生"
+          ],
+          [
+            "职务",
+            "综合科科长",
+            "综合科科长"
+          ]
+        ],
+        "header_rows": 2,
+        "explicit_header": false
+      }
+    },
+    {
+      "id": 2,
+      "kind": "text",
+      "label": "text",
+      "text": "这一页只有一段说明文字，上一页的表格到此为止，没有续表。",
+      "page": 2,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 27,
+      "table": null
+    }
+  ]
+}

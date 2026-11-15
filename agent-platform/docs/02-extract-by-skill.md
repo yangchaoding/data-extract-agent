@@ -6,7 +6,7 @@
 
 这一篇用仓库里现成的 `personnel-appointment`（干部任免审批表）这个 skill 走一遍。换成别的 skill 时命令完全一样，只换 `--skill` 后面的名字。
 
-什么时候该用：手上有 PaddleOCR-VL 的识别结果（JSON 或放着 JSON 的目录），要按固定的字段清单把内容抽出来入库或复核。
+什么时候该用：手上有 PaddleOCR-VL 的识别结果（JSON 或放着 JSON 的目录；Xiaomi-OCR 的结果和 txt 也行，见 [04-read-txt-xiaomi-ocr.md](04-read-txt-xiaomi-ocr.md)），要按固定的字段清单把内容抽出来入库或复核。
 
 什么时候不该用：
 
@@ -158,7 +158,7 @@ sample_contract: 通过 0，未通过核对 0，未找到 26，需要复核：�
 
 - `pages`、`bbox` 是给人看的：页码和版面框（像素）。这份表从第 1 页跨到第 2 页，`姓名` 在第 1 页、`呈报单位` 在第 2 页，各自给各自的页和那一页上那一段表格的框。列表字段的每一项在 `items` 里各有自己的出处。
 - `locator` 给程序用：`origin` 说明文字是怎么来的（`OCR` 是识别出来的，`TEXT_LAYER`、`NATIVE` 是读出来的），`evidence_regions` 是摘抄在原件上的位置（相对比例，0 到 1，原点在左上角），`granularity` 说明这个框有多准。
-- `granularity` 现在都是 `BLOCK`：PaddleOCR-VL 只给到版面块的框，整张表只有一个框。细到行、单元格的坐标要等读取器提供，`value_regions` 因此是空的。
+- PaddleOCR-VL 的结果 `granularity` 都是 `BLOCK`：它只给到版面块的框，整张表只有一个框。Xiaomi-OCR 没有坐标，是 `PAGE`；txt 是 `LINE`，这时没有 `pages` 和 `bbox`，给的是 `lines`（行号）。细到行、单元格的坐标要等读取器提供，`value_regions` 因此是空的。
 
 ### 抽查
 

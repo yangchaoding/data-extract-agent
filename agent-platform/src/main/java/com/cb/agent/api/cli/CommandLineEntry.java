@@ -191,6 +191,7 @@ public class CommandLineEntry implements ApplicationRunner, ExitCodeGenerator {
         out.println("        --chunk-tokens N、--context-tokens N   同 chunks 命令");
         out.println("        --model 名称、--base-url 地址          临时换一个模型或接口地址");
         out.println();
-        out.println("  <文件或目录> 是 PaddleOCR-VL 的识别结果：一个 JSON 文件，或者放着 JSON 文件的目录。可以给多个。");
+        out.println("  <文件或目录> 可以是：PaddleOCR-VL 或 Xiaomi-OCR 的识别结果（.json）、纯文本（.txt），");
+        out.println("  或者放着这些文件的目录。格式自动判断，可以给多个。");
     }
 }

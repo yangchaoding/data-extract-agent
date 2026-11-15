@@ -1,0 +1,49 @@
+{
+  "name": "markup",
+  "title": null,
+  "page_count": null,
+  "blocks": [
+    {
+      "id": 0,
+      "kind": "text",
+      "label": "text",
+      "text": "这一段外面包着排版用的标签，读的时候要去掉。",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 22,
+      "table": null
+    },
+    {
+      "id": 1,
+      "kind": "text",
+      "label": "text",
+      "text": "这一段后面跟着一张图片，图片的写法要去掉。",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 21,
+      "table": null
+    },
+    {
+      "id": 2,
+      "kind": "text",
+      "label": "text",
+      "text": "只有一行带竖线 a | b 的不算表格，仍然是正文。",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 20,
+      "table": null
+    }
+  ]
+}

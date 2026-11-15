@@ -14,6 +14,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -151,6 +152,47 @@ class ApiRequestsTest {
                 () -> ApiRequests.documents(request, new UploadLimits(2, 2, 3, 3)));
 
         assertTrue(error.getMessage().contains("一共 4 字节"), error.getMessage());
+    }
+
+    @Test
+    void txt可以直接把文字嵌进请求里_没给文件名时按txt算() {
+        JsonNode request = JSON.readTree("""
+                {"documents":[{"files":[{"text":"会议纪要\\n\\n会议于上午九点开始。"}]},
+                              {"files":[{"name":"说明.txt","text":"一段文字"}]}]}
+                """);
+
+        List<InputGroup> groups = ApiRequests.documents(request, new UploadLimits(2, 2, 256, 512));
+
+        assertEquals("document1.txt", groups.get(0).files().get(0).name());
+        assertEquals("会议纪要\n\n会议于上午九点开始。",
+                new String(groups.get(0).files().get(0).content(), StandardCharsets.UTF_8));
+        assertEquals("说明.txt", groups.get(1).files().get(0).name());
+    }
+
+    @Test
+    void format可以写读取器的名字_auto和不写一样() {
+        JsonNode request = JSON.readTree("""
+                {"documents":[{"format":"xiaomi-ocr-json","files":[{"name":"a.json","json":{}}]},
+                              {"format":"auto","files":[{"name":"b.json","json":{}}]},
+                              {"files":[{"name":"c.txt","text":"x"}]}]}
+                """);
+
+        List<InputGroup> groups = ApiRequests.documents(request, new UploadLimits(3, 3, 64, 128));
+
+        assertEquals("xiaomi-ocr-json", groups.get(0).format());
+        assertNull(groups.get(1).format());
+        assertNull(groups.get(2).format());
+    }
+
+    @Test
+    void 文件的内容只能用一种方式给() {
+        for (String file : List.of("{\"name\":\"a.txt\",\"text\":\"x\",\"content\":\"eA==\"}",
+                "{\"name\":\"a.txt\",\"text\":\"x\",\"json\":{}}", "{\"name\":\"a.txt\",\"text\":12}",
+                "{\"name\":\"a.pdf\",\"content\":\"eA==\"}")) {
+            String request = "{\"documents\":[{\"files\":[" + file + "]}]}";
+            assertThrows(IllegalArgumentException.class,
+                    () -> ApiRequests.documents(JSON.readTree(request), new UploadLimits(1, 1, 64, 128)), file);
+        }
     }
 
     @Test

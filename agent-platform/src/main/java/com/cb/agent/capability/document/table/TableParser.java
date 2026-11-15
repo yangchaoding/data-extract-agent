@@ -406,6 +406,34 @@ public final class TableParser {
         return new Table(rows, 1, false);
     }
 
+    /**
+     * 解析用制表符分列的表格：每一行是 {@code a<TAB>b<TAB>c}。txt 文件里从 Excel 粘出来的表格是这种写法。
+     * Python 版没有这一种。
+     *
+     * <p>第一行当表头，和管道表的做法相同。连着两个制表符表示中间有一个空的单元格。
+     *
+     * @return 表格；不到两行有内容时返回 null
+     */
+    public static Table parseTabbed(String text) {
+        List<List<String>> rows = new ArrayList<>();
+        for (String line : TextNorm.strip(text).split("\n", -1)) {
+            String s = TextNorm.strip(line);
+            if (s.isEmpty()) {
+                continue;
+            }
+            List<String> cells = new ArrayList<>();
+            for (String cell : s.split("\t", -1)) {
+                cells.add(cleanCell(cell));
+            }
+            rows.add(cells);
+        }
+        rows = dropEmptyRows(pad(rows));
+        if (rows.size() < 2) {
+            return null;
+        }
+        return new Table(rows, 1, false);
+    }
+
     /** 去掉一行首尾的竖线。 */
     private static String stripPipes(String line) {
         int start = 0;

@@ -48,6 +48,11 @@ public class DocumentReadService {
         return docs;
     }
 
+    /** 现在能读哪些格式（读取器的名字）。接入层用它检查调用方指定的格式。 */
+    public List<String> formats() {
+        return loader.readerNames();
+    }
+
     /**
      * 读调用方传上来的一组文件。
      *
@@ -85,6 +90,7 @@ public class DocumentReadService {
                 }
                 docs = loader.load(dir);
             }
+            checkFormat(group, docs);
             return renamed(group, docs);
         } catch (IllegalArgumentException e) {
             // 读取器的报错里带着临时目录的路径，对调用方没有意义，去掉
@@ -106,6 +112,22 @@ public class DocumentReadService {
             String name = path.getFileName().toString();
             String message = String.valueOf(e.getMessage());
             throw new IllegalArgumentException(message.contains(name) ? message : "文件 " + name + "：" + message, e);
+        }
+    }
+
+    /** 调用方指定了格式时，确认读出来的确实是这种格式。 */
+    private void checkFormat(InputGroup group, List<Document> docs) {
+        if (group.format() == null) {
+            return;
+        }
+        if (!loader.readerNames().contains(group.format())) {
+            throw new IllegalArgumentException("不认识的格式 " + group.format() + "。现在支持的有：" + loader.readerNames());
+        }
+        for (Document doc : docs) {
+            if (!group.format().equals(doc.report().reader())) {
+                throw new IllegalArgumentException("指定的格式是 " + group.format() + "，但文档 " + doc.name()
+                        + " 的内容是 " + doc.report().reader() + "。改成对的格式，或者不指定，让程序自己判断");
+            }
         }
     }
 

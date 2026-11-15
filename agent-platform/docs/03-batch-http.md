@@ -2,9 +2,9 @@
 
 ## 这个功能是做什么的
 
-业务系统上传 PaddleOCR-VL 的识别结果，服务立即返回任务 ID，在后台按 skill 抽取。调用方通过任务 ID 查进度、取结果、取消或删除，也可以让规则按文档标题和关键词选择 skill。
+业务系统上传识别结果（PaddleOCR-VL 或 Xiaomi-OCR 的 JSON）或纯文本（txt），服务立即返回任务 ID，在后台按 skill 抽取。调用方通过任务 ID 查进度、取结果、取消或删除，也可以让规则按文档标题和关键词选择 skill。
 
-一份文档的抽取可能需要几分钟，适合用这个异步接口。上传的文件、任务状态和抽取结果会保存在本机目录，服务重启后仍然能查询。这里只接收 OCR 的 JSON；其他格式的读取按方案后续阶段实施。
+一份文档的抽取可能需要几分钟，适合用这个异步接口。上传的文件、任务状态和抽取结果会保存在本机目录，服务重启后仍然能查询。本篇用 PaddleOCR-VL 的结果演示；Xiaomi-OCR 和 txt 的提交方法、出处的区别见 [04-read-txt-xiaomi-ocr.md](04-read-txt-xiaomi-ocr.md)。PDF、图片、Word、Excel 的读取按方案后续阶段实施。
 
 ## 开始之前
 
@@ -101,8 +101,8 @@ curl.exe -s -H "Authorization: Bearer demo-token" -H "Content-Type: application/
 |---|---|
 | `skill` | 指定名称，例如 `personnel-appointment`；写 `auto` 按规则选 |
 | `documents` | 一组或多组文件。每组是 `{"name": "文档名", "files": [...]}`，`name` 可省略 |
-| `documents[].files[]` | `{"name": "p1.json", "content": "文件的base64"}`；也可用 `json` 直接嵌入 OCR 对象或数组，`content` 和 `json` 选一个 |
-| `documents[].format` | 可省略，或写 `auto`、`paddle-ocr-vl-json` |
+| `documents[].files[]` | `{"name": "p1.json", "content": "文件的base64"}`；也可用 `json` 直接嵌入 OCR 对象或数组，或用 `text` 直接写 txt 的全文。`content`、`json`、`text` 选一个。文件名的扩展名要是 `.json` 或 `.txt` |
+| `documents[].format` | 可省略（自动判断），或写 `auto`、`paddle-ocr-vl-json`、`xiaomi-ocr-json`、`plain-text`。写了而内容不是这种格式时回 400 |
 | `options` | 可省略，支持 `chunkTokens`、`contextTokens`、`topK`、`maxRounds`、`route` |
 | `idempotencyKey` | 可省略，1 到 200 个字符。同一个键和内容再次提交返回原任务，HTTP 为 200 |
 
@@ -177,7 +177,7 @@ curl.exe -i -X DELETE -H "Authorization: Bearer demo-token" "http://127.0.0.1:80
 
 `files` 列出上传文件的 ID、文件名、大小、SHA-256 和对应文档的页码。每个字段、列表项的 `locator.file_id`、`file_hash` 指向证据所在的文件，`evidence_regions` 指向页和版面块。证据跨多个文件时，文件层指向开头那一页，其余页可按 `files[].pages` 查。
 
-当前的文件是上传的 OCR JSON。PaddleOCR-VL 提供的框细到版面块，`value_regions` 仍为空；原始 PDF、扫描图像以及单元格、字的细坐标按后续阶段接入。
+当前的文件是上传的识别结果或 txt。PaddleOCR-VL 提供的框细到版面块，Xiaomi-OCR 只到页，txt 给的是行号（`files[].pages` 为空）；`value_regions` 仍为空；原始 PDF、扫描图像以及单元格、字的细坐标按后续阶段接入。
 
 ### 存储与重启
 
@@ -224,7 +224,7 @@ curl.exe -s http://127.0.0.1:8080/actuator/metrics/agent.extraction.llm.calls
 
 **向其他机器开放后服务起不来。** `server.address` 不是本机地址时必须配置令牌。把地址改回 `127.0.0.1`，或者设置环境变量 `AGENT_API_TOKEN` 后重启。共享令牌当前只区分能否调用；按调用方授权和场景码属于 Skill 中心阶段。
 
-**回 400。** 请求缺字段、参数错误、上传空文件、JSON 不是 PaddleOCR-VL 输出、skill 不存在，都会当场拒绝。响应格式为 `{"error":{"code":"bad_request","message":"具体原因"}}`，拒绝的提交不留下任务。
+**回 400。** 请求缺字段、参数错误、上传空文件、扩展名不是 `.json` 或 `.txt`、JSON 不是认识的识别结果、指定的 `format` 和内容对不上、skill 不存在，都会当场拒绝。响应格式为 `{"error":{"code":"bad_request","message":"具体原因"}}`，拒绝的提交不留下任务。
 
 **回 413。** 默认最多 20 组文档、200 个文件、单文件 8 MB、文件合计 32 MB。大小由 `agent.api.max-*` 配置；正文还有为 base64 和请求外层预留空间的长度上限。分几次提交，或调整服务配置。
 

@@ -11,6 +11,10 @@ Java 版的测试读同样的输入，结果必须和这里存下来的逐项相
     fixtures/paddle/<用例名>.json      输入：PaddleOCR-VL 格式的识别结果
     fixtures/paddle/sample_contract/   输入：从 examples/ocr/sample_contract 复制来的三页
     golden/paddle/<用例名>.json        Python 版读出来的文档结构
+    fixtures/text/<用例名>.txt         输入：纯文本
+    golden/text/<用例名>.json          Python 版（当 Markdown 读）读出来的文档结构
+    fixtures/xiaomi/<用例名>.json      输入：Xiaomi-OCR 格式的识别结果
+    golden/xiaomi/<用例名>.json        Python 版（各页的 content 当 Markdown 读）读出来的文档结构
     golden/textnorm.json               文本工具（token 估算、归一化）的输入和结果
     golden/tables.json                 表格解析的输入和结果
     golden/textmatch.json              逐字比对：原文、摘抄，以及比对的各项结果
@@ -48,7 +52,7 @@ from extract_agent.chunker import Chunk, chunk_document  # noqa: E402
 from extract_agent.document import Block  # noqa: E402
 from extract_agent.index import ChunkIndex  # noqa: E402
 from extract_agent.llm import parse_json  # noqa: E402
-from extract_agent.loader import document_from_result, load_documents  # noqa: E402
+from extract_agent.loader import _from_markdown, document_from_result, load_documents  # noqa: E402
 from extract_agent.prompts import ROUTE_SYSTEM, SYSTEM, extraction_prompt, routing_prompt  # noqa: E402
 from extract_agent.schema import load_schema, schema_from_dict  # noqa: E402
 from extract_agent.tables import tables_from_content  # noqa: E402
@@ -992,11 +996,108 @@ def record_extraction(case: dict, docs: dict, schemas: dict) -> dict:
             "calls": recorder.calls, "result": result.to_dict()}
 
 
+# ---------------------------------------------------------------------------
+# txt 和 Xiaomi-OCR：Python 版把它们当 Markdown 读，Java 版各有一个读取器
+# ---------------------------------------------------------------------------
+
+
+def text_cases() -> dict:
+    """txt 的用例：用例名 → 全文。
+
+    Java 版读 txt 时比 Python 版多做了几件事，这里的用例都避开了它们（它们在 Java 的单元测试里单独验证）：
+    没有 # 的编号标题、开头的一小行当作文档标题、制表符分列的表格、一段里文字后面紧跟着表格。
+    """
+    return {
+        "md_headings": (
+            "# 年度工作报告\n\n## 一、总体情况\n\n全年完成各项指标，营业收入同比增长百分之十二。\n\n"
+            "### （一）主要指标\n\n指标均已达成。\n具体数据见下表。\n\n## 二、下一步计划\n\n继续推进重点项目建设。\n"
+        ),
+        "pipe_table": (
+            "本表列出各季度的收入情况，数据来自财务系统。\n\n"
+            "| 季度 | 收入 | 成本 |\n| --- | --- | --- |\n| 一季度 | 100 | 60 |\n| 二季度 | 120 | 70 |\n\n"
+            "以上数据未经审计，仅供内部参考。\n"
+        ),
+        "html_table": (
+            "下面是一张写成 HTML 的表格，占了好几行。\n\n<table>\n<tr><td>姓名</td><td>部门</td></tr>\n"
+            "<tr><td>周明远</td><td>综合科</td></tr>\n</table>\n\n表格到此结束，后面是正文。\n"
+        ),
+        "lead_in": (
+            "各项目的投资情况汇总如下，均为含税金额。\n\n表1 项目投资一览\n\n单位：万元\n\n"
+            "| 项目 | 金额 |\n| 厂房 | 1,200 |\n| 设备 | 800 |\n"
+        ),
+        "markup": (
+            "<div style=\"text-align: center;\">这一段外面包着排版用的标签，读的时候要去掉。</div>\n\n"
+            "这一段后面跟着一张图片，图片的写法要去掉。![示意图](imgs/a.png)\n\n"
+            "只有一行带竖线 a | b 的不算表格，仍然是正文。\n"
+        ),
+        "crlf_and_blank_lines": (
+            "第一段的第一行，换行符是 Windows 的写法。\r\n第一段的第二行。\r\n\r\n\r\n\r\n第二段，前面空了好几行。\r\n"
+        ),
+    }
+
+
+def xiaomi_result(name: str, contents: list[str]) -> dict:
+    """拼一份 Xiaomi-OCR 的识别结果，结构照着真实的服务返回（省去了 upstream）。"""
+    return {
+        "fileName": f"{name}.pdf",
+        "task": "document",
+        "model": "xiaomi-ocr-0",
+        "status": "success",
+        "totalPages": len(contents),
+        "pages": [
+            {"pageNumber": i + 1, "width": 1240, "height": 1754, "status": "success", "rawText": "",
+             "content": content, "extracted": None, "finishReason": "stop", "warnings": [], "error": "",
+             "elapsedMs": 2000}
+            for i, content in enumerate(contents)
+        ],
+        "markdown": "\n\n".join(f"<!-- page {i + 1} -->\n\n{c}" for i, c in enumerate(contents)),
+        "elapsedMs": 2000 * len(contents),
+    }
+
+
+def xiaomi_cases() -> dict:
+    """Xiaomi-OCR 的用例：用例名 → 各页的 content。
+
+    避开了 Java 版多做的事：开头的一小行当作文档标题、两页的表格列数相同时拼成一张、没有 # 的编号标题。
+    只有一页的结果也不放：Python 版读单个 Markdown 时不给页码，Java 版给第 1 页。
+    """
+    wide = html_table([["姓名", "性别", "民族"], ["周明远", "男", "汉族"]])
+    narrow = html_table([["称谓", "姓名"], ["妻子", "何静"], ["儿子", "周子航"]])
+    return {
+        "two_pages": [
+            "# 人员登记表\n\n\n\n" + wide + "\n\n以上信息由本人填写，如有不实愿意承担责任。",
+            "\n\n" + narrow + "\n\n填表日期为二〇二四年六月十八日，填表人为周明远本人。",
+        ],
+        "text_pages": [
+            "# 情况说明\n\n本说明共三页，第一页是概述，没有表格。",
+            "## 一、基本情况\n\n项目于二〇二三年启动，目前进展顺利。\n各项工作按计划推进。",
+            "## 二、存在的问题\n\n部分设备到货延迟，对进度略有影响。",
+        ],
+        "spanned_cells": [
+            "# 审批表\n\n<table><tr><td rowspan=\"2\">学历</td><td>全日制</td><td>大学</td></tr>"
+            "<tr><td>在职</td><td>研究生</td></tr><tr><td>职务</td><td colspan=\"2\">综合科科长</td></tr></table>",
+            "这一页只有一段说明文字，上一页的表格到此为止，没有续表。",
+        ],
+    }
+
+
 def main() -> None:
-    for d in (FIXTURES, GOLDEN / "paddle"):
+    for d in (FIXTURES, GOLDEN / "paddle", RES / "fixtures" / "text", GOLDEN / "text",
+              RES / "fixtures" / "xiaomi", GOLDEN / "xiaomi"):
         if d.exists():
             shutil.rmtree(d)
         d.mkdir(parents=True)
+
+    # txt 和 Xiaomi-OCR：Python 版都是当 Markdown 读的
+    text_golden = text_cases()
+    for name, text in text_golden.items():
+        # 按字节写，换行符才不会被改掉（有一个用例专门测 Windows 的换行）
+        (RES / "fixtures" / "text" / f"{name}.txt").write_bytes(text.encode("utf-8"))
+        write(GOLDEN / "text" / f"{name}.json", dump_document(_from_markdown([text], name, "fixture")))
+    xiaomi_golden = xiaomi_cases()
+    for name, contents in xiaomi_golden.items():
+        write(RES / "fixtures" / "xiaomi" / f"{name}.json", xiaomi_result(name, contents))
+        write(GOLDEN / "xiaomi" / f"{name}.json", dump_document(_from_markdown(contents, name, "fixture")))
 
     # 读取器：构造的用例
     cases = paddle_cases()
@@ -1159,6 +1260,7 @@ def main() -> None:
     recorded = [record_extraction(case, engine_docs, schemas) for case in extraction_cases()]
     write(GOLDEN / "extract.json", recorded)
 
+    print(f"txt 用例 {len(text_golden)} 个，Xiaomi-OCR 用例 {len(xiaomi_golden)} 个")
     print(f"读取器用例 {len(cases) + 1} 个，文本用例 {len(TEXTS)} 个，表格用例 {len(TABLE_CONTENTS)} 个，"
           f"比对用例 {len(MATCH_CASES)} 个，切片 {len(chunk_golden)} 份文档 x {len(CHUNK_SETTINGS)} 种设置，"
           f"字段定义 {len(schemas)} 份，值的核对 {len(READ_CASES)} 个，"

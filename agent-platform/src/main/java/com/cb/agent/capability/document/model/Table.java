@@ -39,8 +39,14 @@ public final class Table {
      *
      * @param page 这一行在第几页，从 1 开始；不知道时为 null
      * @param box  这一行所在的那一段表格的框（像素）；识别结果只给到整张表的框，所以同一页的各行是同一个框
+     * @param line 这一行在文件的第几行，从 1 开始。只有 txt 这种按行定位的来源才有，其余为 null
      */
-    public record RowSource(Integer page, PixelBox box) {
+    public record RowSource(Integer page, PixelBox box, Integer line) {
+
+        /** 按页和框定位的来源（识别结果）。 */
+        public RowSource(Integer page, PixelBox box) {
+            this(page, box, null);
+        }
     }
 
     private final List<List<String>> rows;
@@ -101,6 +107,15 @@ public final class Table {
      */
     public void markSource(RowSource source) {
         Collections.fill(sources, source);
+    }
+
+    /**
+     * 单独标一行的来源。每一行的来源不一样时用（txt 里的表格，每一行在文件里各占一行）。
+     *
+     * @param rowIndex 行号，从 0 开始，包括表头在内
+     */
+    public void markRow(int rowIndex, RowSource source) {
+        sources.set(rowIndex, source);
     }
 
     /** 这张表跨了哪些页，按出现的先后排列。 */

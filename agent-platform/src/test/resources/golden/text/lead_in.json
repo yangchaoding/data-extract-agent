@@ -1,0 +1,85 @@
+{
+  "name": "lead_in",
+  "title": null,
+  "page_count": null,
+  "blocks": [
+    {
+      "id": 0,
+      "kind": "text",
+      "label": "text",
+      "text": "各项目的投资情况汇总如下，均为含税金额。",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 20,
+      "table": null
+    },
+    {
+      "id": 1,
+      "kind": "text",
+      "label": "text",
+      "text": "表1 项目投资一览",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [],
+      "tokens": 8,
+      "table": null
+    },
+    {
+      "id": 2,
+      "kind": "text",
+      "label": "text",
+      "text": "单位：万元",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [
+        "表1 项目投资一览"
+      ],
+      "tokens": 5,
+      "table": null
+    },
+    {
+      "id": 3,
+      "kind": "table",
+      "label": "table",
+      "text": "| 项目 | 金额 |\n| --- | --- |\n| 厂房 | 1,200 |\n| 设备 | 800 |",
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "level": null,
+      "path": [],
+      "lead": [
+        "表1 项目投资一览",
+        "单位：万元"
+      ],
+      "tokens": 25,
+      "table": {
+        "rows": [
+          [
+            "项目",
+            "金额"
+          ],
+          [
+            "厂房",
+            "1,200"
+          ],
+          [
+            "设备",
+            "800"
+          ]
+        ],
+        "header_rows": 1,
+        "explicit_header": false
+      }
+    }
+  ]
+}

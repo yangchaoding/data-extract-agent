@@ -75,6 +75,11 @@ public final class DocumentDump {
             rm.put("page", r.page());
             rm.put("box", r.box() == null ? null
                     : List.of(r.box().x1(), r.box().y1(), r.box().x2(), r.box().y2()));
+            if (r.paragraph() != null) {
+                // 按行定位的来源（txt）才有这两项：第一行和最后一行的行号
+                rm.put("line", r.paragraph());
+                rm.put("line_end", r.lastParagraph());
+            }
             rm.put("granularity", r.granularity().name());
             regions.add(rm);
         }
@@ -95,6 +100,17 @@ public final class DocumentDump {
             rowPages.add(s == null ? null : s.page());
         }
         m.put("row_pages", rowPages);
+        // 每一行在文件的第几行。只有 txt 里的表格才有，别的来源不输出这一项
+        List<Integer> rowLines = new ArrayList<>();
+        boolean anyLine = false;
+        for (int i = 0; i < t.rows().size(); i++) {
+            Table.RowSource s = t.rowSource(i);
+            rowLines.add(s == null ? null : s.line());
+            anyLine |= s != null && s.line() != null;
+        }
+        if (anyLine) {
+            m.put("row_lines", rowLines);
+        }
         return m;
     }
 }

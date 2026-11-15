@@ -21,7 +21,8 @@ public final class PersonnelFormRules {
         Map<String, RuleLlm.Rule> rules = new LinkedHashMap<>();
         rules.put("姓名", RuleLlm.Rule.value("\\| 姓名 \\| (\\S+) \\| 性别"));
         rules.put("性别", RuleLlm.Rule.value("性别 \\| (\\S+) \\|"));
-        rules.put("出生年月（岁）", RuleLlm.Rule.value("出生年月（岁） \\| (\\S+) \\|"));
+        // 括号全角半角都认：Xiaomi-OCR 会把全角的括号识别成半角的
+        rules.put("出生年月（岁）", RuleLlm.Rule.value("出生年月[（(]岁[）)] \\| (\\S+) \\|"));
         rules.put("民族", RuleLlm.Rule.value("\\| 民族 \\| (\\S+) \\|"));
         rules.put("籍贯", RuleLlm.Rule.value("籍贯 \\| (\\S+) \\|"));
         rules.put("出生地", RuleLlm.Rule.value("出生地 \\| (\\S+) \\|"));
@@ -39,7 +40,9 @@ public final class PersonnelFormRules {
         rules.put("拟任职务", RuleLlm.Rule.value("\\| 拟任职务 \\| (\\S+) \\|"));
         rules.put("简历", RuleLlm.Rule.value("\\| 简历 \\| (.+?) \\| 〃"));
         rules.put("奖惩情况", RuleLlm.Rule.value("\\| 奖惩情况 \\| (\\S+) \\|"));
-        rules.put("年度考核结果", RuleLlm.Rule.value("\\| 年度考核结果 \\| (.+?) \\| 〃"));
+        // 后面跟着"同上"符号，或者把值又重复了一遍：合并单元格展开时，短的文字逐格重复，长的用"同上"代替。
+        // 单元格里的换行丢了之后（Xiaomi-OCR）这一栏变短了，走的是重复那一种
+        rules.put("年度考核结果", RuleLlm.Rule.value("\\| 年度考核结果 \\| (.+?) \\| (?:〃|\\1)"));
         rules.put("任免理由", RuleLlm.Rule.value("\\| 任免理由 \\| (\\S+) \\|"));
         rules.put("呈报单位", RuleLlm.Rule.value("\\| 呈报单位 \\| (\\S+) \\|"));
         // 年龄那一格要是数字，这样表头那一行（称谓 | 姓名 | 年龄 …）不会被当成一个人

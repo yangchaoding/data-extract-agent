@@ -1,0 +1,37 @@
+{
+  "fileName": "two_pages.pdf",
+  "task": "document",
+  "model": "xiaomi-ocr-0",
+  "status": "success",
+  "totalPages": 2,
+  "pages": [
+    {
+      "pageNumber": 1,
+      "width": 1240,
+      "height": 1754,
+      "status": "success",
+      "rawText": "",
+      "content": "# 人员登记表\n\n\n\n<table><tr><td>姓名</td><td>性别</td><td>民族</td></tr><tr><td>周明远</td><td>男</td><td>汉族</td></tr></table>\n\n以上信息由本人填写，如有不实愿意承担责任。",
+      "extracted": null,
+      "finishReason": "stop",
+      "warnings": [],
+      "error": "",
+      "elapsedMs": 2000
+    },
+    {
+      "pageNumber": 2,
+      "width": 1240,
+      "height": 1754,
+      "status": "success",
+      "rawText": "",
+      "content": "\n\n<table><tr><td>称谓</td><td>姓名</td></tr><tr><td>妻子</td><td>何静</td></tr><tr><td>儿子</td><td>周子航</td></tr></table>\n\n填表日期为二〇二四年六月十八日，填表人为周明远本人。",
+      "extracted": null,
+      "finishReason": "stop",
+      "warnings": [],
+      "error": "",
+      "elapsedMs": 2000
+    }
+  ],
+  "markdown": "<!-- page 1 -->\n\n# 人员登记表\n\n\n\n<table><tr><td>姓名</td><td>性别</td><td>民族</td></tr><tr><td>周明远</td><td>男</td><td>汉族</td></tr></table>\n\n以上信息由本人填写，如有不实愿意承担责任。\n\n<!-- page 2 -->\n\n\n\n<table><tr><td>称谓</td><td>姓名</td></tr><tr><td>妻子</td><td>何静</td></tr><tr><td>儿子</td><td>周子航</td></tr></table>\n\n填表日期为二〇二四年六月十八日，填表人为周明远本人。",
+  "elapsedMs": 4000
+}

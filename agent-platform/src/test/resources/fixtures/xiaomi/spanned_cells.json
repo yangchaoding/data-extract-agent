@@ -1,0 +1,37 @@
+{
+  "fileName": "spanned_cells.pdf",
+  "task": "document",
+  "model": "xiaomi-ocr-0",
+  "status": "success",
+  "totalPages": 2,
+  "pages": [
+    {
+      "pageNumber": 1,
+      "width": 1240,
+      "height": 1754,
+      "status": "success",
+      "rawText": "",
+      "content": "# 审批表\n\n<table><tr><td rowspan=\"2\">学历</td><td>全日制</td><td>大学</td></tr><tr><td>在职</td><td>研究生</td></tr><tr><td>职务</td><td colspan=\"2\">综合科科长</td></tr></table>",
+      "extracted": null,
+      "finishReason": "stop",
+      "warnings": [],
+      "error": "",
+      "elapsedMs": 2000
+    },
+    {
+      "pageNumber": 2,
+      "width": 1240,
+      "height": 1754,
+      "status": "success",
+      "rawText": "",
+      "content": "这一页只有一段说明文字，上一页的表格到此为止，没有续表。",
+      "extracted": null,
+      "finishReason": "stop",
+      "warnings": [],
+      "error": "",
+      "elapsedMs": 2000
+    }
+  ],
+  "markdown": "<!-- page 1 -->\n\n# 审批表\n\n<table><tr><td rowspan=\"2\">学历</td><td>全日制</td><td>大学</td></tr><tr><td>在职</td><td>研究生</td></tr><tr><td>职务</td><td colspan=\"2\">综合科科长</td></tr></table>\n\n<!-- page 2 -->\n\n这一页只有一段说明文字，上一页的表格到此为止，没有续表。",
+  "elapsedMs": 4000
+}

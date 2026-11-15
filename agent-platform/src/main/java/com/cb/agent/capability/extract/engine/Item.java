@@ -90,7 +90,7 @@ public final class Item {
     /**
      * 导出成可以直接序列化的结构。对应 {@code Item.to_dict}，另外多一项 {@code locator}。
      *
-     * <p>{@code pages} 和 {@code bbox} 是给人看的简略出处。证据引的是跨页表格的某一行时，
+     * <p>{@code pages} 和 {@code bbox} 是给人看的简略出处；txt 没有页，给的是 {@code lines}（行号）。证据引的是跨页表格的某一行时，
      * 给出的是这一行所在的那一页和那一段表格的框（Python 版给的是整张表的页码范围和第一页的框）。
      */
     public Map<String, Object> toMap() {
@@ -107,6 +107,9 @@ public final class Item {
             }
             if (brief.bbox() != null) {
                 out.put("bbox", brief.bbox().toList());
+            }
+            if (!brief.lines().isEmpty()) {
+                out.put("lines", brief.lines());
             }
             if (!block.path().isEmpty()) {
                 out.put("section", String.join(" > ", block.path()));
@@ -142,6 +145,11 @@ public final class Item {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("page", r.page());
             m.put("box", r.box() == null ? null : List.of(r.box().x1(), r.box().y1(), r.box().x2(), r.box().y2()));
+            if (r.paragraph() != null) {
+                // 按行定位的来源（txt）才有这两项：第一行和最后一行的行号
+                m.put("line", r.paragraph());
+                m.put("line_end", r.lastParagraph());
+            }
             m.put("granularity", r.granularity().name());
             out.add(m);
         }

@@ -1,0 +1,50 @@
+{
+  "fileName": "text_pages.pdf",
+  "task": "document",
+  "model": "xiaomi-ocr-0",
+  "status": "success",
+  "totalPages": 3,
+  "pages": [
+    {
+      "pageNumber": 1,
+      "width": 1240,
+      "height": 1754,
+      "status": "success",
+      "rawText": "",
+      "content": "# 情况说明\n\n本说明共三页，第一页是概述，没有表格。",
+      "extracted": null,
+      "finishReason": "stop",
+      "warnings": [],
+      "error": "",
+      "elapsedMs": 2000
+    },
+    {
+      "pageNumber": 2,
+      "width": 1240,
+      "height": 1754,
+      "status": "success",
+      "rawText": "",
+      "content": "## 一、基本情况\n\n项目于二〇二三年启动，目前进展顺利。\n各项工作按计划推进。",
+      "extracted": null,
+      "finishReason": "stop",
+      "warnings": [],
+      "error": "",
+      "elapsedMs": 2000
+    },
+    {
+      "pageNumber": 3,
+      "width": 1240,
+      "height": 1754,
+      "status": "success",
+      "rawText": "",
+      "content": "## 二、存在的问题\n\n部分设备到货延迟，对进度略有影响。",
+      "extracted": null,
+      "finishReason": "stop",
+      "warnings": [],
+      "error": "",
+      "elapsedMs": 2000
+    }
+  ],
+  "markdown": "<!-- page 1 -->\n\n# 情况说明\n\n本说明共三页，第一页是概述，没有表格。\n\n<!-- page 2 -->\n\n## 一、基本情况\n\n项目于二〇二三年启动，目前进展顺利。\n各项工作按计划推进。\n\n<!-- page 3 -->\n\n## 二、存在的问题\n\n部分设备到货延迟，对进度略有影响。",
+  "elapsedMs": 6000
+}

@@ -1,0 +1,49 @@
+{
+  "fileName": "personnel_form.pdf",
+  "task": "document",
+  "model": "xiaomi-ocr-0",
+  "status": "success",
+  "totalPages": 2,
+  "pages": [
+    {
+      "pageNumber": 1,
+      "width": 1240,
+      "height": 1754,
+      "status": "success",
+      "rawText": "干部任免审批表\n\n<fcel>姓名<fcel>林致远<fcel>性别<fcel>男<fcel>出生年月(岁)<fcel>1975.03(49岁)<fcel>照片<nl><fcel>民族<fcel>汉族<fcel>籍贯<fcel>山东济南<fcel>出生地<fcel>山东青岛<ucel><nl><fcel>入党时间<fcel>1998.06<fcel>参加工作时间<fcel>1997.07<fcel>健康状况<fcel>健康<ucel><nl><fcel>专业技术职务<ecel><lcel><fcel>熟悉专业有何专长<fcel>经济管理<lcel><ucel><nl><fcel>学历学位<fcel>全日制教育<fcel>大学<lcel><fcel>毕业院校系及专业<fcel>东岳大学经济学院经济学专业<lcel><nl><ucel><fcel>在职教育<fcel>研究生<lcel><fcel>毕业院校系及专业<fcel>东岳大学管理学院行政管理专业<lcel><nl><fcel>现任职务<fcel>青岚市发展和改革委员会党组成员、副主任<lcel><lcel><lcel><lcel><lcel><nl><fcel>拟任职务<fcel>青岚市统计局党组书记、局长<lcel><lcel><lcel><lcel><lcel><nl><fcel>拟免职务<ecel><lcel><lcel><lcel><lcel><lcel><nl><fcel>简历<fcel>1993.09-1997.07 东岳大学经济学院经济学专业学习1997.07-2003.05 青岚市计划委员会综合科科员2003.05-2009.11 青岚市发展和改革委员会综合科副科长、科长2009.11-2016.08 青岚市发展和改革委员会总经济师2016.08-今 青岚市发展和改革委员会党组成员、副主任<lcel><lcel><lcel><lcel><lcel><nl>",
+      "content": "干部任免审批表\n\n\n\n<table><tr><td>姓名</td><td>林致远</td><td>性别</td><td>男</td><td>出生年月(岁)</td><td>1975.03(49岁)</td><td rowspan=\"4\">照片</td></tr><tr><td>民族</td><td>汉族</td><td>籍贯</td><td>山东济南</td><td>出生地</td><td>山东青岛</td></tr><tr><td>入党时间</td><td>1998.06</td><td>参加工作时间</td><td>1997.07</td><td>健康状况</td><td>健康</td></tr><tr><td>专业技术职务</td><td colspan=\"2\"></td><td>熟悉专业有何专长</td><td colspan=\"2\">经济管理</td></tr><tr><td rowspan=\"2\">学历学位</td><td>全日制教育</td><td colspan=\"2\">大学</td><td>毕业院校系及专业</td><td colspan=\"2\">东岳大学经济学院经济学专业</td></tr><tr><td>在职教育</td><td colspan=\"2\">研究生</td><td>毕业院校系及专业</td><td colspan=\"2\">东岳大学管理学院行政管理专业</td></tr><tr><td>现任职务</td><td colspan=\"6\">青岚市发展和改革委员会党组成员、副主任</td></tr><tr><td>拟任职务</td><td colspan=\"6\">青岚市统计局党组书记、局长</td></tr><tr><td>拟免职务</td><td colspan=\"6\"></td></tr><tr><td>简历</td><td colspan=\"6\">1993.09-1997.07 东岳大学经济学院经济学专业学习1997.07-2003.05 青岚市计划委员会综合科科员2003.05-2009.11 青岚市发展和改革委员会综合科副科长、科长2009.11-2016.08 青岚市发展和改革委员会总经济师2016.08-今 青岚市发展和改革委员会党组成员、副主任</td></tr></table>",
+      "extracted": null,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 2217,
+        "total_tokens": 2695,
+        "completion_tokens": 478,
+        "prompt_tokens_details": null
+      },
+      "warnings": [],
+      "error": "",
+      "elapsedMs": 2100
+    },
+    {
+      "pageNumber": 2,
+      "width": 1240,
+      "height": 1754,
+      "status": "success",
+      "rawText": "<fcel>奖惩情况<fcel>无<lcel><lcel><lcel><lcel><lcel><nl><fcel>年度考核结果<fcel>2021:优秀2022:称职2023:优秀<lcel><lcel><lcel><lcel><lcel><nl><fcel>任免理由<fcel>工作需要<lcel><lcel><lcel><lcel><lcel><nl><fcel>家庭主要成员及重要社会关系<fcel>称谓<fcel>姓名<fcel>年龄<fcel>政治面貌<fcel>工作单位及职务<lcel><nl><ucel><fcel>妻子<fcel>苏婉清<fcel>47<fcel>中共党员<fcel>青岚市第二中学教师<lcel><nl><ucel><fcel>儿子<fcel>林一舟<fcel>20<fcel>共青团员<fcel>东岳大学计算机学院学生<lcel><nl><ucel><fcel>父亲<fcel>林国栋<fcel>76<fcel>中共党员<fcel>青岚市机械厂退休工人<lcel><nl><ucel><fcel>母亲<fcel>陈桂兰<fcel>74<fcel>群众<fcel>青岚市纺织厂退休工人<lcel><nl><fcel>呈报单位<fcel>中共青岚市委组织部<lcel><lcel><lcel><lcel><lcel><nl>\n\n填表人:中共青岚市委组织部",
+      "content": "\n\n<table><tr><td>奖惩情况</td><td colspan=\"6\">无</td></tr><tr><td>年度考核结果</td><td colspan=\"6\">2021:优秀2022:称职2023:优秀</td></tr><tr><td>任免理由</td><td colspan=\"6\">工作需要</td></tr><tr><td rowspan=\"5\">家庭主要成员及重要社会关系</td><td>称谓</td><td>姓名</td><td>年龄</td><td>政治面貌</td><td colspan=\"2\">工作单位及职务</td></tr><tr><td>妻子</td><td>苏婉清</td><td>47</td><td>中共党员</td><td colspan=\"2\">青岚市第二中学教师</td></tr><tr><td>儿子</td><td>林一舟</td><td>20</td><td>共青团员</td><td colspan=\"2\">东岳大学计算机学院学生</td></tr><tr><td>父亲</td><td>林国栋</td><td>76</td><td>中共党员</td><td colspan=\"2\">青岚市机械厂退休工人</td></tr><tr><td>母亲</td><td>陈桂兰</td><td>74</td><td>群众</td><td colspan=\"2\">青岚市纺织厂退休工人</td></tr><tr><td>呈报单位</td><td colspan=\"6\">中共青岚市委组织部</td></tr></table>\n\n填表人:中共青岚市委组织部",
+      "extracted": null,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 2217,
+        "total_tokens": 2562,
+        "completion_tokens": 345,
+        "prompt_tokens_details": null
+      },
+      "warnings": [],
+      "error": "",
+      "elapsedMs": 2200
+    }
+  ],
+  "markdown": "<!-- page 1 -->\n\n干部任免审批表\n\n\n\n<table><tr><td>姓名</td><td>林致远</td><td>性别</td><td>男</td><td>出生年月(岁)</td><td>1975.03(49岁)</td><td rowspan=\"4\">照片</td></tr><tr><td>民族</td><td>汉族</td><td>籍贯</td><td>山东济南</td><td>出生地</td><td>山东青岛</td></tr><tr><td>入党时间</td><td>1998.06</td><td>参加工作时间</td><td>1997.07</td><td>健康状况</td><td>健康</td></tr><tr><td>专业技术职务</td><td colspan=\"2\"></td><td>熟悉专业有何专长</td><td colspan=\"2\">经济管理</td></tr><tr><td rowspan=\"2\">学历学位</td><td>全日制教育</td><td colspan=\"2\">大学</td><td>毕业院校系及专业</td><td colspan=\"2\">东岳大学经济学院经济学专业</td></tr><tr><td>在职教育</td><td colspan=\"2\">研究生</td><td>毕业院校系及专业</td><td colspan=\"2\">东岳大学管理学院行政管理专业</td></tr><tr><td>现任职务</td><td colspan=\"6\">青岚市发展和改革委员会党组成员、副主任</td></tr><tr><td>拟任职务</td><td colspan=\"6\">青岚市统计局党组书记、局长</td></tr><tr><td>拟免职务</td><td colspan=\"6\"></td></tr><tr><td>简历</td><td colspan=\"6\">1993.09-1997.07 东岳大学经济学院经济学专业学习1997.07-2003.05 青岚市计划委员会综合科科员2003.05-2009.11 青岚市发展和改革委员会综合科副科长、科长2009.11-2016.08 青岚市发展和改革委员会总经济师2016.08-今 青岚市发展和改革委员会党组成员、副主任</td></tr></table>\n\n<!-- page 2 -->\n\n\n\n<table><tr><td>奖惩情况</td><td colspan=\"6\">无</td></tr><tr><td>年度考核结果</td><td colspan=\"6\">2021:优秀2022:称职2023:优秀</td></tr><tr><td>任免理由</td><td colspan=\"6\">工作需要</td></tr><tr><td rowspan=\"5\">家庭主要成员及重要社会关系</td><td>称谓</td><td>姓名</td><td>年龄</td><td>政治面貌</td><td colspan=\"2\">工作单位及职务</td></tr><tr><td>妻子</td><td>苏婉清</td><td>47</td><td>中共党员</td><td colspan=\"2\">青岚市第二中学教师</td></tr><tr><td>儿子</td><td>林一舟</td><td>20</td><td>共青团员</td><td colspan=\"2\">东岳大学计算机学院学生</td></tr><tr><td>父亲</td><td>林国栋</td><td>76</td><td>中共党员</td><td colspan=\"2\">青岚市机械厂退休工人</td></tr><tr><td>母亲</td><td>陈桂兰</td><td>74</td><td>群众</td><td colspan=\"2\">青岚市纺织厂退休工人</td></tr><tr><td>呈报单位</td><td colspan=\"6\">中共青岚市委组织部</td></tr></table>\n\n填表人:中共青岚市委组织部",
+  "elapsedMs": 4300
+}
