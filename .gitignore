@@ -45,10 +45,8 @@ Desktop.ini
 /ocr_out/
 
 # Generated extraction results; keep JSON fixtures under examples/
+# (agent-platform/ keeps its own rules in agent-platform/.gitignore)
 /extract_out/
-/agent-platform/extract_out/
-# Task store of the HTTP service: uploaded documents and extraction results
-/agent-platform/data/
 /result*.json
 /*.result*.json
 /*.data.json

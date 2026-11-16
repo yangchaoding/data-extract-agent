@@ -8,15 +8,16 @@
   - 程序那一半是真的：读取、切片、拼提示词、核对证据、定位出处、汇总结果，走的都是正式的代码；
   - 它不能说明真实模型的效果。真实模型会把简历重新分行、会漏项、会抄错，这些它都不会。
 
-用法（任意 Python 3，不需要安装别的东西）：
+用法（任意 Python 3，不需要安装别的东西；在项目目录下执行）：
 
-    python agent-platform/tools/demo_model.py            # 默认端口 9599
-    python agent-platform/tools/demo_model.py --port 9600
+    python tools/demo_model.py            # 默认端口 9599
+    python tools/demo_model.py --port 9600
 
-然后另开一个窗口，在 agent-platform 目录下：
+然后另开一个窗口，也在项目目录下启动 Java 服务，让它的模型接口指到这里：
 
-    java -jar target/agent-platform-0.1.0-SNAPSHOT.jar extract samples/personnel_form_1.6.json \\
-        --skill personnel-appointment --base-url http://127.0.0.1:9599/v1
+    java -jar target/agent-platform-0.1.0-SNAPSHOT.jar --agent.llm.base-url=http://127.0.0.1:9599/v1 --agent.llm.model=demo
+
+之后通过 HTTP 接口提交文档（见 docs/02-extract-by-skill.md），抽取时的模型调用就会到这里来。
 
 按 Ctrl+C 停掉。这套规则和 Java 测试里的 PersonnelFormRules 相同，改了一边要改另一边。
 """

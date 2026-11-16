@@ -11,9 +11,9 @@
 
 真实返回里每页还有一项 upstream（模型服务的原始响应），读取时不用，这里省去了。
 
-用法（在仓库根目录，任意 Python 3）：
+用法（任意 Python 3，在哪个目录下执行都行；下面是在项目目录下的写法）：
 
-    python agent-platform/tools/make_xiaomi_sample.py
+    python tools/make_xiaomi_sample.py
 """
 
 from __future__ import annotations

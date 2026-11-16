@@ -143,7 +143,7 @@ class ExtractionTaskTest {
                 new ExtractionTask.FileInfo("sample_contract_2_res.json", 300, "cccccccccccccccccccc"));
 
         assertEquals(List.of("sample_contract_0_res.json", "sample_contract_1_res.json", "sample_contract_2_res.json"),
-                FileTrace.fileNames(contract));
+                contract.files());
         List<Map<String, Object>> listed = FileTrace.files(files, contract);
         assertEquals(List.of(List.of(1), List.of(2), List.of(3)), listed.stream().map(f -> f.get("pages")).toList());
         assertEquals("f_bbbbbbbbbbbbbbbb", listed.get(1).get("id"));

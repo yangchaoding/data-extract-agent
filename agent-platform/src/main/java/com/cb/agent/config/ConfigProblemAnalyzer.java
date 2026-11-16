@@ -16,7 +16,7 @@ import org.springframework.boot.diagnostics.FailureAnalysis;
  *
  *   Action:
  *
- *   改 application.yml 里对应的那一项，或者用环境变量、命令行参数（--配置项=值）盖住它，然后重新启动。
+ *   改 application.yml 里对应的那一项，或者用环境变量、启动参数（--配置项=值）盖住它，然后重新启动。
  * </pre>
  * 外面那几行英文是 Spring Boot 固定的格式。
  *

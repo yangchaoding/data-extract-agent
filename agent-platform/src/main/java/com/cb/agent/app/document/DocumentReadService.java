@@ -20,8 +20,7 @@ import java.util.Map;
 /**
  * "读取文档"这个用例。
  *
- * <p>接入层（命令行、HTTP 接口）只调用这里，不直接碰读取器。
- * 文件已经在磁盘上时用 {@link #read(List)}；内容是调用方传上来的时用 {@link #read(InputGroup)}。
+ * <p>接入层（HTTP 接口）只调用这里，不直接碰读取器。文档的内容是调用方传上来的，见 {@link #read(InputGroup)}。
  */
 @Service
 public class DocumentReadService {
@@ -32,22 +31,6 @@ public class DocumentReadService {
         this.loader = loader;
     }
 
-    /**
-     * 读若干个文件或目录。
-     *
-     * @param paths 每一项是一个文件，或者一个放着多个文件的目录
-     * @return 读出的全部文档，按给出的顺序
-     * @throws IllegalArgumentException 某个路径读不了。出错时前面已经读成功的也不返回，
-     *                                  免得调用方拿着不完整的结果继续往下做
-     */
-    public List<Document> read(List<Path> paths) {
-        List<Document> docs = new ArrayList<>();
-        for (Path path : paths) {
-            docs.addAll(loader.load(path));
-        }
-        return docs;
-    }
-
     /** 现在能读哪些格式（读取器的名字）。接入层用它检查调用方指定的格式。 */
     public List<String> formats() {
         return loader.readerNames();
@@ -56,8 +39,9 @@ public class DocumentReadService {
     /**
      * 读调用方传上来的一组文件。
      *
-     * <p>做法是把它们放进一个临时目录，按读文件、读目录的老办法读，读完就删掉。这样上传的和磁盘上的走同一套读取逻辑，
-     * 结果一定相同：只有一个文件时等于读这个文件，有几个时等于读放着它们的目录（同一份文档的几页合成一份）。
+     * <p>做法是把它们放进一个临时目录，交给按文件和目录读取的 {@link DocumentLoader}，读完就删掉：
+     * 只有一个文件时等于读这个文件，有几个时等于读放着它们的目录（同一份文档的几页合成一份）。
+     * 读取器只有读磁盘这一条路，所以传上来的内容和测试里读的样例文件走的是同一套逻辑。
      *
      * @return 读出的文档，至少一份。{@link Document#source()} 是文件名，不是临时目录
      * @throws IllegalArgumentException 某个文件不是认识的格式；或者指定了文档名，读出来却不止一份
@@ -137,10 +121,13 @@ public class DocumentReadService {
                     + docs.size() + " 份文档（" + String.join("、", docs.stream().map(Document::name).toList())
                     + "）。分成几组提交，或者不指定文档名");
         }
-        String source = String.join(", ", group.files().stream().map(InputGroup.InputFile::name).toList());
+        List<String> all = group.files().stream().map(InputGroup.InputFile::name).toList();
         List<Document> out = new ArrayList<>();
         for (Document doc : docs) {
-            out.add(new Document(group.name() != null ? group.name() : doc.name(), source, doc.blocks(),
+            // 来源写这份文档自己的那几个文件：一组里读出几份文档时，各有各的。读取器没记下来的，只能说是这一组
+            List<String> own = doc.files();
+            out.add(new Document(group.name() != null ? group.name() : doc.name(),
+                    String.join(", ", own.isEmpty() ? all : own), doc.blocks(),
                     doc.title(), doc.pageCount(), doc.pages(), doc.report()));
         }
         return out;

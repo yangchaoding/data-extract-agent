@@ -7,7 +7,6 @@ import com.cb.agent.app.extract.TaskNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -42,10 +41,10 @@ import java.util.Map;
  *   <tr><td>503 queue_full</td><td>排队的文档太多，过一会儿再提交</td></tr>
  *   <tr><td>500 internal</td><td>服务自己出了错。细节在服务的日志里，不回给调用方</td></tr>
  * </table>
- * 另外 401（令牌不对）、411（请求没有说明长度）由 {@link ApiGuardFilter} 在进到这里之前就回了，样子相同。
+ * 另外 411（请求没有说明长度）和光看 {@code Content-Length} 就知道太大的 413，由 {@link RequestSizeFilter}
+ * 在进到这里之前就回了，样子相同。
  */
 @RestControllerAdvice
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);

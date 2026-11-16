@@ -1,11 +1,11 @@
 package com.cb.agent.config;
 
-import com.cb.agent.api.http.ApiGuardFilter;
 import com.cb.agent.app.document.DocumentReadService;
 import com.cb.agent.app.document.UploadLimits;
 import com.cb.agent.app.extract.ExtractService;
 import com.cb.agent.app.extract.ExtractionMeter;
 import com.cb.agent.app.extract.ExtractionTaskService;
+import com.cb.agent.core.llm.LlmClientProvider;
 import com.cb.agent.core.llm.LlmGate;
 import com.cb.agent.core.store.JobStore;
 import com.cb.agent.infra.store.FileJobStore;
@@ -16,7 +16,6 @@ import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
@@ -35,17 +34,13 @@ import java.time.Duration;
 import java.util.function.Supplier;
 
 /**
- * 作为服务运行时（{@code serve}）才有的装配：任务的存储、全局的模型并发闸门、上传的大小上限、
- * 任务服务、指标、健康检查。各项配置的含义见 application.yml 里的注释。
+ * 服务的装配：程序目录、任务的存储、skill 的目录、全局的模型并发闸门、上传的大小上限、任务服务、指标、健康检查。
+ * 各项配置的含义见 application.yml 里的注释。
  *
- * <p>命令行方式运行时这个类整个不生效（{@link ConditionalOnWebApplication}）：执行一条命令不该去读任务的存储，
- * 更不该把上次没做完的任务接着做起来。
- *
- * <p>配置写错了的（并发数是 0、存储目录建不了、模型接口地址不在名单里…）在启动时就报出来，服务不会起来；
- * 报错的样子见 {@link ConfigProblemAnalyzer}。
+ * <p>配置写错了的（并发数是 0、存储目录建不了、skill 目录不存在、模型接口地址不在名单里…）在启动时就报出来，
+ * 服务不会起来；报错的样子见 {@link ConfigProblemAnalyzer}。
  */
 @Configuration
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class ServerConfig {
 
     private static final Logger log = LoggerFactory.getLogger(ServerConfig.class);
@@ -54,19 +49,52 @@ public class ServerConfig {
     private static final int FORM_FIELD_ALLOWANCE = 16;
 
     /**
-     * 任务的存储：本机的一个目录。里面是提交上来的文档和抽取结果，放在哪、谁能读，部署时要按材料的要求定。
+     * 程序目录。配置里写的相对路径都按它算，见 {@link AppHome}。
      */
     @Bean
-    public FileJobStore jobStore(@Value("${agent.store.dir:data/tasks}") String dir) {
+    public AppHome appHome(@Value("${agent.home:}") String configured) {
+        return checked(() -> AppHome.locate(configured));
+    }
+
+    /**
+     * 任务的存储：本机的一个目录。里面是提交上来的文档和抽取结果，放在哪、谁能读，部署时要按材料的要求定。
+     * 相对路径按程序目录算，所以默认是项目目录下的 {@code data/tasks}，从哪启动都一样。
+     */
+    @Bean
+    public FileJobStore jobStore(AppHome home, @Value("${agent.store.dir:data/tasks}") String dir) {
         return checked(() -> {
             if (dir.isBlank()) {
                 throw new IllegalArgumentException("agent.store.dir 是空的。要写一个目录，任务的文件和结果存在里面");
             }
             try {
-                return new FileJobStore(Path.of(dir.strip()));
+                return new FileJobStore(home.resolve(dir));
             } catch (UncheckedIOException e) {
                 throw new IllegalArgumentException(e.getMessage() + "（配置 agent.store.dir）。原因：" + e.getCause());
             }
+        });
+    }
+
+    /**
+     * "抽取数据"这个用例。skill 的目录在这里定下来：相对路径按程序目录算，默认是项目目录下的 {@code skills}。
+     * 目录不存在时在这里就报出来，并说明找的是哪、是按哪个目录算出来的。
+     */
+    @Bean
+    public ExtractService extractService(LlmClientProvider llms, AppHome home,
+                                         @Value("${agent.skills.dir:skills}") String dir) {
+        return checked(() -> {
+            if (dir.isBlank()) {
+                throw new IllegalArgumentException("agent.skills.dir 是空的。要写一个目录，每个 skill 是它下面的一个子目录");
+            }
+            Path skills = home.resolve(dir);
+            if (!Files.isDirectory(skills)) {
+                // 写的是相对路径时说明是按哪个目录算出来的：多半是 jar 被拿到了别处，旁边没有带上 skills 目录
+                String how = Path.of(dir.strip()).isAbsolute() ? ""
+                        : "，相对路径按程序目录 " + home.dir() + " 算。把项目里的 skills 目录和 jar 放在一起，"
+                        + "或者用 agent.skills.dir 写明它在哪";
+                throw new IllegalArgumentException("skill 目录不存在：" + skills + "（配置 agent.skills.dir 写的是 "
+                        + dir.strip() + how + "）");
+            }
+            return new ExtractService(llms, skills);
         });
     }
 
@@ -154,7 +182,7 @@ public class ServerConfig {
         ExtractionTaskService service = checked(() -> {
             // 模型接口的配置有问题（没配、地址不在名单里）在这里就报出来，不用等到第一个任务失败。不会真的去连
             extraction.checkModel();
-            // skill 目录不存在、某个 skill 的清单写错了，也在这里报出来
+            // 某个 skill 的清单写错了，在这里报出来（skill 目录不存在的，建 ExtractService 时已经报了）
             extraction.skills();
             return new ExtractionTaskService(extraction, documents, store, gate, limits,
                     new ExtractionTaskService.Settings(workers, queueCapacity, retentionDays), meter);
@@ -195,34 +223,26 @@ public class ServerConfig {
     }
 
     /**
-     * 启动时的检查和提示。
+     * 端口起来之后打一行日志，说明服务在哪、谁能连、用的是哪个 skill 目录、任务存在哪。
      *
-     * <p>检查：监听的不是本机地址、又没有配置令牌时，拒绝启动。那样的话网络上任何能连到这个端口的人
-     * 都可以提交文档、取走结果，而结果里是个人信息。
+     * <p>后两项在配置里一般写的是相对路径（按程序目录算，见 {@link AppHome}），这里把算出来的绝对路径打出来，
+     * 一眼能看出是不是想要的那个。
      *
-     * <p>提示：端口起来之后打一行日志，说明服务在哪、用的是哪个 skill 目录、任务存在哪、要不要令牌。
-     * 应用的启动日志是关掉的（命令行方式下不需要），所以服务方式下自己打这一行。
+     * <p>接口不核对调用方的身份。监听的不是本机地址时，这一行里会写明别的机器可以连、谁能连要靠网络来管：
+     * 能连到这个端口的都可以提交文档、取走结果，而结果里是个人信息。只是写明，不拦着启动。
      */
     @Bean
     public ApplicationListener<WebServerInitializedEvent> startupNotice(
-            ExtractService extraction, FileJobStore store, ApiGuardFilter guard,
-            @Value("${server.address:}") String address) {
-        boolean local = isLoopback(address);
-        if (!local && !guard.tokenRequired()) {
-            throw new ConfigProblem("server.address 是 " + (address.isBlank() ? "空的（所有网卡）" : address.strip())
-                    + "，别的机器可以连进来，但没有配置令牌（agent.api.token）。",
-                    "给 agent.api.token 配一个猜不出来的值（环境变量 AGENT_API_TOKEN），调用时带上 "
-                            + "Authorization: Bearer <令牌>；或者把 server.address 改回 127.0.0.1，只让本机调用。");
-        }
+            ExtractService extraction, FileJobStore store, @Value("${server.address:}") String address) {
+        String reach = isLoopback(address) ? "只有本机能连"
+                : "别的机器可以连；接口不核对调用方的身份，谁能连过来由网络或网关来管";
         return event -> {
             if (event.getApplicationContext().getServerNamespace() != null) {
                 return; // 管理端口单独开的时候也会有这个事件，不是我们要报的那个
             }
             String host = address.isBlank() ? "0.0.0.0" : address.strip();
-            log.info("服务已启动：http://{}:{}（{}）。skill 目录 {}，任务存在 {}，{}", host,
-                    event.getWebServer().getPort(), local ? "只有本机能连" : "别的机器可以连",
-                    extraction.skillsDir(), store.root(),
-                    guard.tokenRequired() ? "调用要带令牌" : "没有配置令牌，调用不用带");
+            log.info("服务已启动：http://{}:{}（{}）。skill 目录 {}，任务存在 {}", host,
+                    event.getWebServer().getPort(), reach, extraction.skillsDir(), store.root());
         };
     }
 
@@ -244,7 +264,7 @@ public class ServerConfig {
             return build.get();
         } catch (IllegalArgumentException e) {
             throw new ConfigProblem(e.getMessage(), "改 application.yml 里对应的那一项，或者用环境变量、"
-                    + "命令行参数（--配置项=值）盖住它，然后重新启动。", e);
+                    + "启动参数（--配置项=值）盖住它，然后重新启动。", e);
         }
     }
 }

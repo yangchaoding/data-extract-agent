@@ -5,17 +5,15 @@ import com.cb.agent.capability.document.model.PageInfo;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 出处的"文件"那一层：一个值的证据在哪个文件上。对应方案第 8.2 节三层出处里最外面的一层。
  *
  * <p>抽取引擎给出的出处只有后两层（证据在第几页的哪个框）。它不知道文件是谁：文件的 ID 和哈希是存储那一层的事，
- * 引擎在命令行下也要能用。所以这一层在这里补：任务服务知道每个文件的哈希，文档知道每一页出自哪个文件
- * （{@link PageInfo#file()}），两样合起来就知道一个位置落在哪个文件上。
+ * 引擎也不该依赖存储。所以这一层在这里补：任务服务知道每个文件的哈希，文档知道每一页出自哪个文件
+ * （{@link PageInfo#file()}、{@link Document#files()}），两样合起来就知道一个位置落在哪个文件上。
  *
  * <p>补上之后结果里是这样：
  * <pre>
@@ -32,24 +30,6 @@ import java.util.Set;
 final class FileTrace {
 
     private FileTrace() {
-    }
-
-    /**
-     * 一份文档出自哪几个文件（文件名），按页的先后。
-     *
-     * <p>有页的来源在每一页上记着文件；txt 没有页，文件记在读取报告里。
-     *
-     * @return 读取器没有记下来时（识别结果里没有页码）是空列表
-     */
-    static List<String> fileNames(Document doc) {
-        Set<String> names = new LinkedHashSet<>();
-        for (PageInfo page : doc.pages()) {
-            if (page.file() != null) {
-                names.add(page.file());
-            }
-        }
-        names.addAll(doc.report().files());
-        return new ArrayList<>(names);
     }
 
     /**

@@ -16,7 +16,7 @@ import java.util.Map;
  *
  * <p>两个用处：
  * <ul>
- *   <li>给人看：命令行加 {@code --json} 时输出的就是它；</li>
+ *   <li>给人看：{@code POST /api/v1/documents} 回出去的就是它；</li>
  *   <li>差分测试：Python 版也导出同样的结构，两边逐项比对。所以字段名用的是 Python 版的写法
  *       （{@code page_end}、{@code header_rows}），其中 {@code regions}、{@code row_pages}、
  *       {@code pages}（每一页的大小和它出自哪个文件）、{@code reader}、{@code warnings} 是 Java 版新增的，Python 版没有。</li>

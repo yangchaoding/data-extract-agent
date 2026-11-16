@@ -16,15 +16,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 从目录里读 skill：仓库里现成的那个能读出来，清单写错了的要报错并说清楚错在哪。
+ * 从目录里读 skill：项目自带的那个能读出来，清单写错了的要报错并说清楚错在哪。
  */
 class SkillLoaderTest {
 
-    /** 仓库里 Claude Code 用的 skill 目录。测试的当前目录是 agent-platform。 */
-    private static final Path SKILLS = Path.of("..", ".claude", "skills");
+    /** 项目自带的 skill 目录。测试的当前目录就是项目目录。 */
+    private static final Path SKILLS = Path.of("skills");
 
     @Test
-    void 读出仓库里的干部任免审批表skill() {
+    void 读出项目自带的干部任免审批表skill() {
         Skill skill = SkillLoader.load(SKILLS.resolve("personnel-appointment"));
 
         assertEquals("personnel-appointment", skill.name());
@@ -37,8 +37,8 @@ class SkillLoaderTest {
         assertEquals(Map.of("contextTokens", 6000, "topK", 5), skill.engine());
         // 路径都已经按 skill 目录算成了绝对路径，并且文件确实在
         assertTrue(skill.instructions().isAbsolute() && skill.instructions().endsWith("SKILL.md"));
-        assertTrue(Files.isRegularFile(skill.schema()), "字段定义指向仓库里已有的那一份：" + skill.schema());
-        assertEquals("personnel_appointment.yaml", skill.schema().getFileName().toString());
+        assertTrue(Files.isRegularFile(skill.schema()), "字段定义的文件要在：" + skill.schema());
+        assertEquals(skill.directory().resolve("schema.yaml"), skill.schema(), "字段定义就放在 skill 自己的目录里");
         assertTrue(skill.readInstructions().contains("# 干部任免审批表抽取"), "做法说明读的是 SKILL.md 的正文");
     }
 

@@ -1,6 +1,9 @@
 package com.cb.agent.capability.document.model;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 一份文档的统一表示：按阅读顺序排列的版面块。
@@ -31,6 +34,24 @@ public record Document(String name, String source, List<Block> blocks, String ti
             sum += block.tokens();
         }
         return sum;
+    }
+
+    /**
+     * 这份文档是从哪几个文件读出来的（文件名，不带目录），按页的先后。
+     *
+     * <p>有页的来源在每一页上记着文件（{@link PageInfo#file()}）；txt 没有页，文件记在读取报告里。
+     *
+     * @return 读取器没有记下来时（识别结果是直接从内存里给的）是空列表
+     */
+    public List<String> files() {
+        Set<String> names = new LinkedHashSet<>();
+        for (PageInfo page : pages) {
+            if (page.file() != null) {
+                names.add(page.file());
+            }
+        }
+        names.addAll(report.files());
+        return new ArrayList<>(names);
     }
 
     /**

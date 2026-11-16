@@ -3,7 +3,7 @@ package com.cb.agent.core.llm;
 /**
  * 按需要建出模型客户端。
  *
- * <p>为什么不直接注入一个 {@link LlmClient}：不是每个命令都要调模型（看切片就不用），
+ * <p>为什么不直接注入一个 {@link LlmClient}：不是每个请求都要调模型（看切片就不用），
  * 而建客户端时要检查接口地址在不在允许的范围里，检查不过会报错。所以等真的要调模型时才建。
  */
 public interface LlmClientProvider {

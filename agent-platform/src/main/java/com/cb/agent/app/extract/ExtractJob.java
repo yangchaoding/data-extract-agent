@@ -43,12 +43,12 @@ public final class ExtractJob {
         this.runner = runner;
     }
 
-    /** 用的是哪个 skill；直接给字段定义文件时为 null。 */
+    /** 用的是哪个 skill。 */
     public String skill() {
         return skill;
     }
 
-    /** 用的 skill 是第几版；直接给字段定义文件时为 null。 */
+    /** 用的 skill 是第几版。 */
     public Integer skillVersion() {
         return skillVersion;
     }

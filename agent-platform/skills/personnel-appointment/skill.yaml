@@ -1,5 +1,5 @@
-# 机器可读的清单：agent-platform 从这里知道这个 skill 叫什么、管哪类文档、字段定义在哪。
-# 做法说明在同目录的 SKILL.md 里，Claude Code 读的也是它，两边用的是同一个 skill。
+# 机器可读的清单：平台从这里知道这个 skill 叫什么、管哪类文档、字段定义在哪。
+# 一个 skill 的东西都在这个目录里：做法说明是 SKILL.md，字段定义是 schema.yaml。
 # 各项的含义见 SPRINGBOOT_SERVICE_DESIGN.md 第 9.1 节。
 name: personnel-appointment
 version: 1
@@ -16,8 +16,8 @@ match:
 
 instructions: SKILL.md
 
-# 字段定义沿用仓库里已有的那一份，不另存。路径相对本目录
-schema: ../../../examples/schemas/personnel_appointment.yaml
+# 字段定义。路径相对本目录
+schema: schema.yaml
 
 # 抽取引擎的参数。一份表大约 1000 token，整份放进一次调用，不切片
 engine: {contextTokens: 6000, topK: 5}

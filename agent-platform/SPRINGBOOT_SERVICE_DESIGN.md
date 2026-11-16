@@ -557,7 +557,7 @@ PaddleOCR-VL 的两个适配器直接搬 `loader.py`：外层包装的展开、�
 
 ### 7.11 两份真实样例的实测：PaddleOCR-VL 1.6 和 Xiaomi-OCR
 
-拿到了同一份文档（两页的干部任免审批表）在两个引擎上的真实输出：`PaddleOCR-VL1.6.json` 和 `Xiaomi-ocr.json`。下面的结论都是用现有的 Python 引擎实际跑出来的。
+拿到了同一份文档（两页的干部任免审批表）在两个引擎上的真实输出：`PaddleOCR-VL1.6.json` 和 `Xiaomi-ocr.json`（真实的人事材料，只留在本机的 `agent-platform/samples/real/` 下，不提交）。下面的结论都是用现有的 Python 引擎实际跑出来的。
 
 **输出里有什么：**
 
@@ -734,7 +734,7 @@ record Locator(String fileId, String fileHash, TextOrigin origin,
 skills/personnel-appointment/
   skill.yaml        名称、描述、触发规则、允许的工具、引擎参数、校验器
   SKILL.md          做法说明：步骤、抽查哪些字段、怎么汇报
-  schema.yaml       字段定义，沿用现在的格式，可以直接用 examples/schemas/ 下的文件
+  schema.yaml       字段定义，格式和 Python 版 examples/schemas/ 下的文件相同
   samples/          正样本，用于路由回归
 ```
 
@@ -759,7 +759,9 @@ validators: [required-fields]
 
 不是所有 skill 都和文档抽取有关。一个"写周报"的 skill 没有 `schema`，只有说明和允许的工具。**文档类型是 skill 的一种。**
 
-现成的 skill 就在 `.claude/skills/personnel-appointment/` 下：`SKILL.md` 是给人和 agent 看的做法说明，字段定义在 `examples/schemas/personnel_appointment.yaml`。平台直接读这个目录，不另存一份，这样 Claude Code 和平台用的是同一个 skill。为此要给这个目录补一份机器可读的清单 `skill.yaml`（名称、描述、触发规则、字段定义的位置、校验器、引擎参数）。补这份清单是阶段 4 的一部分。
+平台的 skill 放在 `agent-platform/skills/` 下（第 5 节的工程结构），一个 skill 用到的文件都在它自己的目录里。第一个是 `skills/personnel-appointment/`：`skill.yaml` 是机器可读的清单，`SKILL.md` 是做法说明，`schema.yaml` 是字段定义。
+
+这个 skill 最初是直接读仓库根目录的 `.claude/skills/personnel-appointment/`（Claude Code 给 Python 版用的那个 skill），字段定义指向 `examples/schemas/personnel_appointment.yaml`，为的是两边共用一份。2026-11-16 改成平台自带一份：平台用到的文件都要在 `agent-platform/` 目录下，这样这个目录单独拿出去也能构建和运行。代价是字段定义现在有两份（Python 版的在 `examples/schemas/`），改了一边不会自动带上另一边；`SKILL.md` 也分开了，平台这份讲的是通过 HTTP 接口怎么用，根目录那份讲的是 Python 命令行怎么用。
 
 ### 9.2 三级加载
 
@@ -995,6 +997,8 @@ skill 不止一个，它比代码变得快，而且应该由懂业务的人来�
 
 ## 13. 服务接口
 
+**风格（已确认）：RESTful。** 地址是资源的名字，用名词、复数；做什么由 HTTP 方法表示（GET 查、POST 新建或提交、PUT 整个替换、DELETE 删除）；结果由状态码表示（新建的异步任务回 202 和 `Location`，删除回 204，出错时回统一的 `{"error": {"code", "message"}}`）。增删改查之外的动作不在地址里写动词，做成资源下面的一样东西：取消是给任务提交一个 `cancellation`，发布是给版本建一个 `publication`。
+
 **对话式（通用 agent）**
 
 | 方法 | 路径 | 用途 |
@@ -1004,7 +1008,7 @@ skill 不止一个，它比代码变得快，而且应该由懂业务的人来�
 | GET | `/api/v1/runs/{runId}/events` | SSE 事件流：每一步、每次工具调用、进度 |
 | GET | `/api/v1/runs/{runId}` | 查运行状态和最终回复 |
 | POST | `/api/v1/runs/{runId}/approvals` | 确认或拒绝一个待确认的工具调用 |
-| POST | `/api/v1/runs/{runId}/cancel` | 取消 |
+| POST | `/api/v1/runs/{runId}/cancellation` | 取消 |
 | GET | `/api/v1/tools` | 列出工具 |
 
 **批量（直接调抽取流水线）**
@@ -1012,9 +1016,14 @@ skill 不止一个，它比代码变得快，而且应该由懂业务的人来�
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | POST | `/api/v1/extractions` | 提交抽取，立即返回任务 ID |
+| GET | `/api/v1/extractions` | 列出任务 |
 | GET | `/api/v1/extractions/{jobId}` | 查状态和结果 |
+| GET | `/api/v1/extractions/{jobId}/documents/{index}/result` | 一份文档的抽取结果 |
+| POST | `/api/v1/extractions/{jobId}/cancellation` | 取消 |
+| DELETE | `/api/v1/extractions/{jobId}` | 删除任务（记录、提交上来的文件、结果） |
+| POST | `/api/v1/documents` | 把文档读进来，回出读成了什么样，不调模型（阶段 1 的"读进来看一眼"） |
 | POST | `/api/v1/chunks` | 只看切片，不调模型 |
-| POST | `/api/v1/route` | 只做路由，返回候选和依据 |
+| POST | `/api/v1/routings` | 只做路由，返回候选和依据 |
 | POST | `/api/v1/answers` | 对文档提问（问答流水线） |
 | POST | `/api/v1/reports` | 生成报告，立即返回任务 ID |
 
@@ -1023,14 +1032,15 @@ skill 不止一个，它比代码变得快，而且应该由懂业务的人来�
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | GET | `/api/v1/skills` | 列出当前调用方能用的 skill 和版本 |
-| POST | `/api/v1/skills/reload` | 重新扫描 skill 目录（Skill 中心上线之前） |
 | POST | `/api/v1/skills/{name}/versions` | 上传一个新版本（Skill 中心） |
-| POST | `/api/v1/skills/{name}/versions/{v}/publish` | 发布 |
+| POST | `/api/v1/skills/{name}/versions/{v}/publication` | 发布 |
 | PUT | `/api/v1/scenarios/{code}` | 设置场景码对应的 skill 和版本；回滚就是指回旧版本 |
 | GET | `/api/v1/artifacts/{id}` | 取产物（文档、结果、校验报告） |
 | GET | `/api/v1/documents/{id}/pages/{n}/image` | 取某一页的图像，用来在原件上高亮 |
 
-所有请求都带着调用方的身份。请求里的 `skill` 可以换成 `scenario`（9.8）。
+原来这里还列了一个"重新扫描 skill 目录"的接口（Skill 中心上线之前用），没有做，因为用不着：skill 的清单和字段定义每次用到都是从目录里现读的，改了之后下一个任务就用新的。
+
+所有请求都带着调用方的身份。请求里的 `skill` 可以换成 `scenario`（9.8）。（调用方的身份在阶段 15 做；在那之前接口不核对身份，也不要令牌，见第 19 节 2026-11-16 的调整。）
 
 提交抽取的请求要点（文件可以放在 JSON 里，也支持 multipart 上传）：
 
@@ -1165,6 +1175,15 @@ agent 的行为不是确定的，不能用逐字比对。做法是维护一套�
 阶段 5 在 2026-11-13 验收：批量 JSON/multipart 接口、异步任务、有界队列、并发幂等、取消、重启恢复、保留期、健康检查与指标、规则路由均已实现；`mvn package` 的 276 项测试全部通过，并用打包后的 JAR 和本机假模型跑过完整 HTTP 教程。当前通过 `JobStore` 接口使用单实例的文件存储；数据库和对象存储实现留待部署选型，不能多实例共享这个目录。使用方法见 `agent-platform/docs/03-batch-http.md`。
 
 阶段 6 在 2026-11-14 验收：`XiaomiOcrJsonReader`（7.8 里写作 `XiaomiOcrReader`）和 `PlainTextReader` 已实现，命令行和 HTTP 接口都能用，格式按内容自动判断；`mvn package` 的 363 项测试全部通过，并用打包后的 JAR 和本机假模型跑过教程里的命令行和 HTTP 步骤。出处按来源给：Xiaomi-OCR 只到页，txt 到行号（`Region` 为此加了一项 `paragraphEnd`，表示连续几行的最后一行）。Python 版把这两种来源都当 Markdown 读，Java 版和它相同的部分有差分测试；多做的部分（按编号认标题、制表符表格、跨页拼表、行号）单独测。还没有验证的：真实的 Xiaomi-OCR 结果只读过 7.11 的那一份；真实模型在这两种来源上的抽取效果没有测过。7.11 的问题 2（Xiaomi-OCR 丢掉单元格里的换行，简历连成一片而状态仍是 `ok`）读取器解决不了，教程里写明了要人工复核。使用方法见 `agent-platform/docs/04-read-txt-xiaomi-ocr.md`。
+
+2026-11-16 调整（按使用方的要求）：**接入方式只留 HTTP，接口不做令牌校验。** 阶段 1 到 6 期间另外做了一套命令行（`inspect`、`chunks`、`skills`、`extract`），不带参数启动时执行的是它，要加 `serve` 才是服务；现在删掉了，应用启动就是 HTTP 服务，和第 2 节"`cli.py` 不移植，由 REST 接口取代"一致。阶段 1 要的"读进来看一眼"的接口补上了（`POST /api/v1/documents`）。阶段 5 临时加的共享令牌（`Authorization: Bearer`）连同"对外监听又没配令牌时拒绝启动"的检查一起去掉了：现在接口不核对调用方的身份，默认只在本机监听，放开之后谁能连过来由网络或网关来管。第 13 节"所有请求都带着调用方的身份"、第 16 节"按调用方控制能用哪些 skill 和工具"没有动，仍然排在阶段 15（Skill 中心）。`mvn package` 的 350 项测试全部通过，四篇教程的步骤用打包后的 JAR 重新跑过。
+
+同一天接着做的两项（也是按使用方的要求）：
+
+- **接口按 RESTful 的习惯来，地址里不放动词**（第 13 节开头写明了这条规矩）。已经实现的接口里有两个地址是动词，改了：`POST /api/v1/route` 改成 `POST /api/v1/routings`，`POST /api/v1/extractions/{id}/cancel` 改成 `POST /api/v1/extractions/{id}/cancellation`，旧地址不保留。第 13 节里还没实现的接口按同一条规矩改了写法（`runs/{runId}/cancellation`、`versions/{v}/publication`），"重新扫描 skill 目录"的接口去掉了。
+- **平台用到的文件都放在 `agent-platform/` 目录下，不放在仓库根目录。** skill 从根目录的 `.claude/skills/` 搬到 `agent-platform/skills/`，字段定义放进 skill 自己的目录（见 9.1）；这份方案也搬进了 `agent-platform/`；配置里的相对路径（任务存在哪、skill 在哪）改成按项目目录算，不再按启动时的当前目录算，所以在 IDE 里启动时任务不会再存到仓库根目录去。唯一还要用到根目录的是生成差分测试基准数据的脚本（`tools/make_golden.py`）：它的用处就是拿 Python 版当基准，平时构建、测试、运行都用不着它。
+
+这两项做完之后 `mvn package` 的 360 项测试全部通过，四篇教程的步骤又用打包后的 JAR 跑了一遍。
 
 **里程碑一：抽取服务可用（先做 PaddleOCR-VL）**
 

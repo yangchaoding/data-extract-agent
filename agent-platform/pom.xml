@@ -34,7 +34,7 @@
             <artifactId>spring-boot-starter</artifactId>
         </dependency>
 
-        <!-- HTTP 接口：Spring MVC 加内嵌的 Tomcat。带着命令启动时不会启动它，见 AgentPlatformApplication -->
+        <!-- HTTP 接口：Spring MVC 加内嵌的 Tomcat。应用启动之后就是一个 HTTP 服务，见 AgentPlatformApplication -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>

@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayOutputStream;
@@ -36,6 +37,8 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
@@ -48,15 +51,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * 阶段五的完整 HTTP 验收：请求经过真实 Tomcat、过滤器、MVC 和应用层，文件存在临时目录。
+ * HTTP 接口的完整验收：请求经过真实 Tomcat、过滤器、MVC 和应用层，文件存在临时目录。
  *
  * <p>模型使用可暂停的规则假模型，不连接真实模型。固定一个工作线程和两个排队名额，便于稳定地验证异步、
  * 队列满与取消；服务只启动一次，每个用例结束后删除自己的任务，避免依赖测试执行顺序。
+ *
+ * <p>所有请求都不带 {@code Authorization}：接口不核对调用方的身份。
  */
 class HttpApiIntegrationTest {
 
     private static final String SKILL = "personnel-appointment";
-    private static final String TOKEN = "http-integration-token";
     private static final int MAX_FILE_BYTES = 262_144;
     private static final int MAX_REQUEST_BYTES = 1_048_576;
     private static final Path FORM = Path.of("samples/personnel_form_1.6.json");
@@ -78,9 +82,9 @@ class HttpApiIntegrationTest {
     @BeforeAll
     static void start() {
         SpringApplication app = new SpringApplication(AgentPlatformApplication.class, FakeModel.class);
-        context = app.run("serve", "--server.address=127.0.0.1", "--server.port=0",
-                "--agent.store.dir=" + store, "--agent.api.token=" + TOKEN,
-                "--agent.skills.dir=../.claude/skills", "--agent.tasks.workers=1",
+        context = app.run("--server.address=127.0.0.1", "--server.port=0",
+                "--agent.store.dir=" + store,
+                "--agent.skills.dir=skills", "--agent.tasks.workers=1",
                 "--agent.tasks.queue-capacity=2", "--agent.tasks.retention-days=0",
                 "--agent.llm.max-concurrency=1", "--agent.api.max-documents=3", "--agent.api.max-files=10",
                 "--agent.api.max-file-bytes=" + MAX_FILE_BYTES, "--agent.api.max-request-bytes=" + MAX_REQUEST_BYTES);
@@ -107,17 +111,110 @@ class HttpApiIntegrationTest {
     }
 
     @Test
-    void 鉴权在解析请求前进行_健康检查和指标无需令牌() throws Exception {
-        HttpResponse<String> missing = send("GET", "/api/v1/skills", null, null, Map.of(), false);
-        error(missing, 401, "unauthorized");
-        assertEquals("Bearer", missing.headers().firstValue("WWW-Authenticate").orElseThrow());
+    void 接口不核对身份_带不带Authorization都一样() throws Exception {
+        HttpResponse<String> plain = get("/api/v1/skills");
+        assertEquals(200, plain.statusCode(), plain.body());
+        assertTrue(plain.headers().firstValue("WWW-Authenticate").isEmpty(), "不该向调用方要凭据");
+        // 调用方照老习惯带着令牌来也不出错：这个头没有人看
+        HttpResponse<String> withHeader = send("GET", "/api/v1/skills", null, null,
+                Map.of("Authorization", "Bearer whatever"));
+        assertEquals(200, withHeader.statusCode(), withHeader.body());
+        assertEquals(plain.body(), withHeader.body());
+        // 写错了的请求报的是它自己的错（400），不是"没有权限"
         error(send("POST", "/api/v1/extractions", "application/json", "{".getBytes(StandardCharsets.UTF_8),
-                Map.of("Authorization", "Bearer wrong"), false), 401, "unauthorized");
-        assertEquals(200, send("GET", "/api/v1/skills", null, null,
-                Map.of("Authorization", "bearer " + TOKEN), false).statusCode());
-        assertEquals(200, send("GET", "/actuator/health", null, null, Map.of(), false).statusCode());
-        assertEquals(200, send("GET", "/actuator/metrics", null, null, Map.of(), false).statusCode());
+                Map.of()), 400, "bad_request");
+        assertEquals(200, get("/actuator/health").statusCode());
+        assertEquals(200, get("/actuator/metrics").statusCode());
         assertTrue(tasks.list(null, 200).isEmpty());
+    }
+
+    @Test
+    void 接口一览_地址都是资源的名字_做什么由HTTP方法表示() {
+        RequestMappingHandlerMapping mappings =
+                context.getBean("requestMappingHandlerMapping", RequestMappingHandlerMapping.class);
+        Set<String> endpoints = new TreeSet<>();
+        mappings.getHandlerMethods().forEach((mapping, handler) -> {
+            for (String path : mapping.getPatternValues()) {
+                if (path.startsWith("/api/")) {
+                    mapping.getMethodsCondition().getMethods().forEach(method -> endpoints.add(method + " " + path));
+                }
+            }
+        });
+        // 这就是 README 和教程 03 里的那张接口表：加接口、改地址时，这里和那两处一起改。
+        // 地址里没有动词：取消是给任务提交一个 cancellation，选 skill 回来的是 routings
+        assertEquals(new TreeSet<>(Set.of(
+                "POST /api/v1/extractions",
+                "GET /api/v1/extractions",
+                "GET /api/v1/extractions/{id}",
+                "GET /api/v1/extractions/{id}/documents/{index}/result",
+                "POST /api/v1/extractions/{id}/cancellation",
+                "DELETE /api/v1/extractions/{id}",
+                "POST /api/v1/documents",
+                "POST /api/v1/chunks",
+                "POST /api/v1/routings",
+                "GET /api/v1/skills")), endpoints);
+    }
+
+    @Test
+    void 读进来看一眼_回出标题页数版面块和跨页表格每一行在哪一页() throws Exception {
+        long before = LLM.entered();
+        // 表单上传一个文件：一份两页的任免表
+        HttpResponse<String> response = multipart("/api/v1/documents", Map.of(), List.of(upload(FORM)));
+        assertEquals(200, response.statusCode(), response.body());
+        Map<String, Object> form = maps(body(response).get("documents")).getFirst();
+        assertEquals("personnel_form_1.6", form.get("name"));
+        assertEquals("干部任免审批表", form.get("title"));
+        assertEquals(2, form.get("page_count"));
+        assertEquals("paddle-ocr-vl-json", form.get("reader"));
+        assertEquals("personnel_form_1.6.json", form.get("source"), "来源是上传的文件名，不是服务器上的临时目录");
+        assertEquals(2, ((List<?>) form.get("warnings")).size(), "读取时做的两处特别处理都记了下来：" + form.get("warnings"));
+        assertEquals(List.of(1, 2), maps(form.get("pages")).stream().map(page -> page.get("number")).toList());
+        List<Map<String, Object>> blocks = maps(form.get("blocks"));
+        assertEquals(List.of("heading", "table", "footnote"), blocks.stream().map(block -> block.get("kind")).toList());
+        Map<String, Object> table = blocks.get(1);
+        assertEquals(1, table.get("page"));
+        assertEquals(2, table.get("page_end"));
+        assertEquals(2, maps(table.get("regions")).size(), "跨页的表格每页一个位置");
+        // 两页上的两张表拼成了一张，每一行仍然记着自己在第几页
+        List<?> rowPages = (List<?>) map(table.get("table")).get("row_pages");
+        assertEquals(19, rowPages.size());
+        assertEquals(10L, rowPages.stream().filter(page -> page.equals(1)).count());
+        assertEquals(9L, rowPages.stream().filter(page -> page.equals(2)).count());
+
+        // JSON 请求，一次两份：三页各一个文件的合同读成一份，文档名可以自己起
+        Map<String, Object> named = new LinkedHashMap<>(contract());
+        named.put("name", "示例合同");
+        HttpResponse<String> two = post("/api/v1/documents", documents(form(null), named));
+        assertEquals(200, two.statusCode(), two.body());
+        List<Map<String, Object>> docs = maps(body(two).get("documents"));
+        assertEquals(List.of("personnel_form_1.6", "示例合同"), docs.stream().map(doc -> doc.get("name")).toList());
+        assertEquals(3, docs.get(1).get("page_count"));
+        assertEquals("软件开发服务合同", docs.get(1).get("title"));
+
+        // 一组里放了两份文档的文件（相当于一个目录里混着放）：按识别时的原始文件分开，来源各写各的那几个文件
+        List<Upload> mixed = new ArrayList<>(List.of(upload(FORM)));
+        try (Stream<Path> pages = Files.list(CONTRACT)) {
+            for (Path page : pages.sorted().toList()) {
+                mixed.add(upload(page));
+            }
+        }
+        List<Map<String, Object>> split = maps(body(multipart("/api/v1/documents", Map.of(), mixed)).get("documents"));
+        assertEquals(List.of("personnel_form_1.6", "sample_contract"), split.stream().map(doc -> doc.get("name")).toList());
+        assertEquals("personnel_form_1.6.json", split.get(0).get("source"));
+        assertEquals("sample_contract_0_res.json, sample_contract_1_res.json, sample_contract_2_res.json",
+                split.get(1).get("source"));
+        // 这时给这一组起一个文档名是说不通的
+        error(multipart("/api/v1/documents", Map.of("name", "张三"), mixed), 400, "bad_request");
+
+        // 和别的接口一样：不认识的键、读不了的文件当场回 400
+        Map<String, Object> extra = new LinkedHashMap<>(documents(form(null)));
+        extra.put("skill", SKILL);
+        error(post("/api/v1/documents", extra), 400, "bad_request");
+        error(post("/api/v1/documents", documents(Map.of("files", List.of(Map.of("name", "other.json",
+                "json", Map.of("a", 1)))))), 400, "bad_request");
+        error(multipart("/api/v1/documents", Map.of(), List.of()), 400, "bad_request");
+        assertEquals(before, LLM.entered(), "读取不调用模型");
+        assertTrue(tasks.list(null, 200).isEmpty(), "只是看一眼，不建任务，不存文件");
     }
 
     @Test
@@ -137,7 +234,7 @@ class HttpApiIntegrationTest {
         assertEquals(1, document.get("chunkCount"));
         assertTrue(((String) maps(document.get("chunks")).getFirst().get("text")).contains("林致远"));
 
-        Map<String, Object> routing = map(maps(body(post("/api/v1/route", documents(form(null))))
+        Map<String, Object> routing = map(maps(body(post("/api/v1/routings", documents(form(null))))
                 .get("documents")).getFirst().get("routing"));
         assertEquals(SKILL, routing.get("skill"));
         assertEquals("rule", routing.get("method"));
@@ -145,6 +242,50 @@ class HttpApiIntegrationTest {
         assertFalse(maps(routing.get("candidates")).isEmpty());
         assertEquals(before, LLM.entered());
         assertTrue(tasks.list(null, 200).isEmpty(), "预览不会建立持久化任务");
+    }
+
+    @Test
+    void 切片的预算可以在请求里调小_大表按行拆开每段重复表头() throws Exception {
+        Map<String, Object> request = new LinkedHashMap<>(documents(form(null)));
+        request.put("chunkTokens", 300);
+        request.put("contextTokens", 600);
+        request.put("text", true);
+        Map<String, Object> chunked = body(post("/api/v1/chunks", request));
+        assertEquals(300, chunked.get("chunkTokens"));
+        assertEquals(600, chunked.get("contextTokens"));
+        Map<String, Object> document = maps(chunked.get("documents")).getFirst();
+        List<Map<String, Object>> chunks = maps(document.get("chunks"));
+        assertEquals(chunks.size(), document.get("chunkCount"));
+        assertTrue(chunks.size() > 1, "预算调小之后应该切成多片，现在是 " + chunks.size() + " 片");
+        assertEquals("c1", chunks.getFirst().get("id"));
+        assertEquals(true, chunks.getFirst().get("hasTable"));
+        List<String> texts = chunks.stream().map(chunk -> (String) chunk.get("text")).toList();
+        assertTrue(texts.stream().anyMatch(text -> text.contains("（表格分段 1/")), texts.toString());
+        // 每一段都带着表头的第一行
+        long headerRepeats = texts.stream().filter(text -> text.contains("| 姓名 | 林致远 |")).count();
+        assertTrue(headerRepeats >= 2, "表头应该在每一段里都出现，现在出现了 " + headerRepeats + " 次");
+
+        // 表单里也能给，写法是普通的文字项；不写 text 就不带每一片的文字
+        Map<String, Object> viaForm = body(multipart("/api/v1/chunks",
+                Map.of("chunkTokens", "300", "contextTokens", "600"), List.of(upload(FORM))));
+        List<Map<String, Object>> formChunks = maps(maps(viaForm.get("documents")).getFirst().get("chunks"));
+        assertEquals(chunks.size(), formChunks.size());
+        assertFalse(formChunks.getFirst().containsKey("text"));
+        // 写得不对的参数回 400
+        request.put("chunkTokens", 0);
+        error(post("/api/v1/chunks", request), 400, "bad_request");
+        error(multipart("/api/v1/chunks", Map.of("chunkTokens", "很多"), List.of(upload(FORM))), 400, "bad_request");
+
+        // 有章节的文档：每一片有编号、页码，并且带着它所在的章节
+        Map<String, Object> sectioned = new LinkedHashMap<>(documents(contract()));
+        sectioned.put("chunkTokens", 200);
+        sectioned.put("contextTokens", 0);
+        List<Map<String, Object>> parts = maps(maps(body(post("/api/v1/chunks", sectioned)).get("documents"))
+                .getFirst().get("chunks"));
+        assertEquals("c1", parts.getFirst().get("id"));
+        assertEquals("1", parts.getFirst().get("pages"));
+        assertTrue(parts.stream().anyMatch(part -> ((String) part.get("section")).contains("第三条")),
+                "章节名应该出现在切片的概况里：" + parts);
     }
 
     @Test
@@ -180,6 +321,65 @@ class HttpApiIntegrationTest {
         assertEquals(result, maps(body(get("/api/v1/extractions/" + id + "?results=true"))
                 .get("documents")).getFirst().get("result"));
         assertEquals(response.body(), Files.readString(store.resolve(id).resolve("files/result/0.json")));
+    }
+
+    @Test
+    void 示例任免表抽出来的值和每个值在原件上的位置() throws Exception {
+        String id = id(post("/api/v1/extractions", extraction(SKILL, null, form(null))));
+        assertEquals("succeeded", awaitTask(id).get("status"));
+        Map<String, Object> result = body(get(resultPath(id, 0)));
+        assertEquals("personnel_form_1.6", result.get("document"));
+        assertEquals("personnel_appointment", result.get("schema"));
+        assertEquals(Map.of("name", SKILL, "version", 1), result.get("skill"));
+
+        Map<String, Object> data = map(result.get("data"));
+        assertEquals("1975.03（49岁）", data.get("出生年月（岁）"), "年月照原文保留，不推算");
+        assertEquals("山东济南", data.get("籍贯"));
+        assertEquals("山东青岛", data.get("出生地"), "籍贯和出生地在同一行，不能取反");
+        assertEquals("青岚市统计局党组书记、局长", data.get("拟任职务"));
+        assertTrue(data.containsKey("拟免职务"));
+        assertNull(data.get("拟免职务"), "空着的栏是 null");
+        assertEquals("无", data.get("奖惩情况"), "原文明写的“无”保留");
+        List<Map<String, Object>> family = maps(data.get("家庭成员及主要社会关系"));
+        assertEquals(4, family.size(), "四个人，表头那一行不算");
+        assertEquals(Map.of("称谓", "妻子", "姓名", "苏婉清", "年龄", "47", "政治面貌", "中共党员",
+                "工作单位及职务", "青岚市第二中学教师"), family.getFirst());
+
+        Map<String, Object> summary = map(result.get("summary"));
+        assertEquals(22, summary.get("ok"));
+        assertEquals(0, summary.get("unverified"));
+        assertEquals(4, summary.get("missing"));
+        assertEquals(List.of(), summary.get("needs_review"), "必填的只有姓名，它找到了");
+
+        // 这张表从第 1 页跨到第 2 页：姓名在第 1 页，呈报单位在第 2 页
+        Map<String, Object> fields = map(result.get("fields"));
+        assertEquals("1", map(fields.get("姓名")).get("pages"));
+        assertEquals("2", map(fields.get("呈报单位")).get("pages"));
+        Map<String, Object> locator = map(map(fields.get("呈报单位")).get("locator"));
+        assertEquals("OCR", locator.get("origin"));
+        assertEquals(2, maps(locator.get("evidence_regions")).getFirst().get("page"));
+        assertEquals("BLOCK", maps(locator.get("evidence_regions")).getFirst().get("granularity"));
+        // 家庭成员的每一项各有自己的出处
+        Map<String, Object> member = maps(map(fields.get("家庭成员及主要社会关系")).get("items")).getFirst();
+        assertEquals("| 家庭主要成员及重要社会关系 | 妻子 | 苏婉清 | 47 | 中共党员 | 青岚市第二中学教师 |",
+                member.get("evidence"));
+        assertEquals("2", member.get("pages"));
+    }
+
+    @Test
+    void 指定的skill不合适时流程照样走完_必填字段进复核清单() throws Exception {
+        // 拿任免表的 skill 去抽合同：不报错，状态也是 succeeded，但一个字段都找不到。教程 02 第 7 步贴的就是这个结果
+        String id = id(post("/api/v1/extractions", extraction(SKILL, null, form(null), contract())));
+        Map<String, Object> task = awaitTask(id);
+        assertEquals("succeeded", task.get("status"), "succeeded 说的是流程走完了，不是抽对了");
+        List<Map<String, Object>> docs = maps(task.get("documents"));
+        assertEquals(List.of("personnel_form_1.6", "sample_contract"), docs.stream().map(doc -> doc.get("name")).toList());
+        assertEquals(22, map(docs.get(0).get("summary")).get("ok"), "另一份不受影响");
+        Map<String, Object> wrong = map(docs.get(1).get("summary"));
+        assertEquals(0, wrong.get("ok"));
+        assertEquals(0, wrong.get("unverified"));
+        assertEquals(26, wrong.get("missing"));
+        assertEquals(List.of("姓名"), wrong.get("needs_review"));
     }
 
     @Test
@@ -240,7 +440,7 @@ class HttpApiIntegrationTest {
         assertNull(document.get("pageCount"));
         assertEquals(1, document.get("chunkCount"));
 
-        Map<String, Object> routing = map(maps(body(multipart("/api/v1/route", Map.of(), List.of(upload(XIAOMI))))
+        Map<String, Object> routing = map(maps(body(multipart("/api/v1/routings", Map.of(), List.of(upload(XIAOMI))))
                 .get("documents")).getFirst().get("routing"));
         assertEquals(SKILL, routing.get("skill"), "Xiaomi-OCR 读出来的标题一样能用来选 skill");
     }
@@ -252,7 +452,7 @@ class HttpApiIntegrationTest {
         HttpResponse<String> response = post("/api/v1/extractions", extraction(SKILL, null, wrong));
         error(response, 400, "bad_request");
         assertTrue(response.body().contains("paddle-ocr-vl-json"), response.body());
-        error(post("/api/v1/route", documents(wrong)), 400, "bad_request");
+        error(post("/api/v1/routings", documents(wrong)), 400, "bad_request");
 
         Map<String, Object> pdf = Map.of("files", List.of(Map.of("name", "scan.pdf", "content", "JVBERg==")));
         HttpResponse<String> unsupported = post("/api/v1/extractions", extraction(SKILL, null, pdf));
@@ -294,7 +494,7 @@ class HttpApiIntegrationTest {
     void auto不能确定时返回unrouted与候选() throws Exception {
         long before = LLM.entered();
         Map<String, Object> group = contract();
-        HttpResponse<String> preview = post("/api/v1/route", documents(group));
+        HttpResponse<String> preview = post("/api/v1/routings", documents(group));
         assertEquals("none", map(maps(body(preview).get("documents")).getFirst().get("routing")).get("method"));
         HttpResponse<String> submitted = post("/api/v1/extractions", extraction("auto", null, group));
         assertEquals(202, submitted.statusCode());
@@ -340,11 +540,11 @@ class HttpApiIntegrationTest {
         assertEquals("30", rejected.headers().firstValue("Retry-After").orElseThrow());
         assertEquals(2, maps(body(get("/api/v1/extractions")).get("tasks")).size());
 
-        assertEquals("canceled", body(postEmpty("/api/v1/extractions/" + waiting + "/cancel")).get("status"));
+        assertEquals("canceled", body(postEmpty("/api/v1/extractions/" + waiting + "/cancellation")).get("status"));
         assertEquals(0.0, metric("agent.extraction.queued", ""));
         String next = id(post("/api/v1/extractions", extraction(SKILL, null, form("下一份"))));
         assertEquals("queued", body(get("/api/v1/extractions/" + next)).get("status"));
-        postEmpty("/api/v1/extractions/" + running + "/cancel");
+        postEmpty("/api/v1/extractions/" + running + "/cancellation");
         assertEquals("canceled", awaitTask(running).get("status"));
         LLM.release();
         assertEquals("succeeded", awaitTask(next).get("status"));
@@ -356,23 +556,23 @@ class HttpApiIntegrationTest {
         long entered = LLM.entered();
         String id = id(post("/api/v1/extractions", extraction(SKILL, null, form("甲"), form("乙"))));
         awaitTrue(() -> LLM.entered() > entered, "第一份开始处理");
-        error(send("DELETE", "/api/v1/extractions/" + id, null, null, Map.of(), true), 409, "conflict");
-        Map<String, Object> canceling = body(postEmpty("/api/v1/extractions/" + id + "/cancel"));
+        error(send("DELETE", "/api/v1/extractions/" + id, null, null, Map.of()), 409, "conflict");
+        Map<String, Object> canceling = body(postEmpty("/api/v1/extractions/" + id + "/cancellation"));
         assertEquals(true, canceling.get("cancelRequested"));
         assertEquals("canceled", maps(canceling.get("documents")).get(1).get("status"));
         assertEquals("canceled", awaitTask(id).get("status"));
         error(get(resultPath(id, 0)), 409, "conflict");
-        assertEquals(204, send("DELETE", "/api/v1/extractions/" + id, null, null, Map.of(), true).statusCode());
+        assertEquals(204, send("DELETE", "/api/v1/extractions/" + id, null, null, Map.of()).statusCode());
         assertFalse(Files.exists(store.resolve(id)));
         error(get("/api/v1/extractions/" + id), 404, "not_found");
         error(get(resultPath(id, 0)), 404, "not_found");
-        error(send("DELETE", "/api/v1/extractions/" + id, null, null, Map.of(), true), 404, "not_found");
+        error(send("DELETE", "/api/v1/extractions/" + id, null, null, Map.of()), 404, "not_found");
     }
 
     @Test
     void 请求错误使用统一JSON结构与明确状态码() throws Exception {
         error(send("POST", "/api/v1/extractions", "application/json", "{".getBytes(StandardCharsets.UTF_8),
-                Map.of(), true), 400, "bad_request");
+                Map.of()), 400, "bad_request");
         error(post("/api/v1/extractions", List.of()), 400, "bad_request");
         error(post("/api/v1/extractions", Map.of("skill", SKILL)), 400, "bad_request");
         Map<String, Object> forbidden = new LinkedHashMap<>(extraction(SKILL, null, form(null)));
@@ -381,11 +581,14 @@ class HttpApiIntegrationTest {
         Map<String, Object> options = new LinkedHashMap<>(extraction(SKILL, null, form(null)));
         options.put("options", Map.of("topK", 0));
         error(post("/api/v1/extractions", options), 400, "bad_request");
-        error(post("/api/v1/extractions", extraction("no-such-skill", null, form(null))), 400, "bad_request");
+        HttpResponse<String> unknownSkill = post("/api/v1/extractions", extraction("no-such-skill", null, form(null)));
+        error(unknownSkill, 400, "bad_request");
+        assertTrue(unknownSkill.body().contains("没有名为 no-such-skill 的 skill。现有的：" + SKILL),
+                "要告诉调用方有哪些可以选：" + unknownSkill.body());
         error(get("/api/v1/no-such-endpoint"), 404, "not_found");
-        error(send("PUT", "/api/v1/skills", null, null, Map.of(), true), 405, "method_not_allowed");
+        error(send("PUT", "/api/v1/skills", null, null, Map.of()), 405, "method_not_allowed");
         error(send("POST", "/api/v1/extractions", "text/plain", "text".getBytes(StandardCharsets.UTF_8),
-                Map.of(), true), 415, "unsupported_media_type");
+                Map.of()), 415, "unsupported_media_type");
         error(get("/api/v1/extractions?limit=0"), 400, "bad_request");
         error(get("/api/v1/extractions?limit=bad"), 400, "bad_request");
         error(get("/api/v1/extractions?status=done"), 400, "bad_request");
@@ -412,7 +615,7 @@ class HttpApiIntegrationTest {
     @Test
     void 分块请求回411_已知超大请求在读取正文前回413() throws Exception {
         HttpRequest chunked = HttpRequest.newBuilder(uri("/api/v1/extractions")).timeout(Duration.ofSeconds(10))
-                .header("Authorization", "Bearer " + TOKEN).header("Content-Type", "application/json")
+                .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(
                         "{}".getBytes(StandardCharsets.UTF_8)))).build();
         error(HTTP.send(chunked, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)), 411, "length_required");
@@ -421,7 +624,7 @@ class HttpApiIntegrationTest {
         try (Socket socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(10_000);
             String headers = "POST /api/v1/extractions HTTP/1.1\r\nHost: 127.0.0.1:" + port
-                    + "\r\nAuthorization: Bearer " + TOKEN + "\r\nContent-Type: application/json"
+                    + "\r\nContent-Type: application/json"
                     + "\r\nContent-Length: 3145728\r\nConnection: close\r\n\r\n";
             socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII));
             socket.getOutputStream().flush();
@@ -528,11 +731,11 @@ class HttpApiIntegrationTest {
     }
 
     private static HttpResponse<String> get(String path) throws Exception {
-        return send("GET", path, null, null, Map.of(), true);
+        return send("GET", path, null, null, Map.of());
     }
 
     private static HttpResponse<String> postEmpty(String path) throws Exception {
-        return send("POST", path, null, null, Map.of(), true);
+        return send("POST", path, null, null, Map.of());
     }
 
     private static HttpResponse<String> post(String path, Object body) throws Exception {
@@ -540,15 +743,12 @@ class HttpApiIntegrationTest {
     }
 
     private static HttpResponse<String> post(String path, Object body, Map<String, String> headers) throws Exception {
-        return send("POST", path, "application/json", JSON.writeValueAsBytes(body), headers, true);
+        return send("POST", path, "application/json", JSON.writeValueAsBytes(body), headers);
     }
 
     private static HttpResponse<String> send(String method, String path, String contentType, byte[] body,
-                                              Map<String, String> headers, boolean authorized) throws Exception {
+                                              Map<String, String> headers) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(10));
-        if (authorized) {
-            request.header("Authorization", "Bearer " + TOKEN);
-        }
         if (contentType != null) {
             request.header("Content-Type", contentType);
         }
@@ -572,7 +772,7 @@ class HttpApiIntegrationTest {
             body.write("\r\n".getBytes(StandardCharsets.US_ASCII));
         }
         body.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.US_ASCII));
-        return send("POST", path, "multipart/form-data; boundary=" + boundary, body.toByteArray(), Map.of(), true);
+        return send("POST", path, "multipart/form-data; boundary=" + boundary, body.toByteArray(), Map.of());
     }
 
     private static String id(HttpResponse<String> submitted) {

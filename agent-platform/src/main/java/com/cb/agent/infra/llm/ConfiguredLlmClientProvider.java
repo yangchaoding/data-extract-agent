@@ -34,7 +34,7 @@ public final class ConfiguredLlmClientProvider implements LlmClientProvider {
      * @param allowedHosts   允许连接的主机名或 IP
      * @param enableThinking 要不要让模型先思考再回答，照配置里写的原样传进来：留空不带这个参数，由服务自己决定；
      *                       false 关掉；true 打开。写法见 {@link #parseSwitch}。
-     *                       这里不先转成布尔值：写错了要等到真正用模型时才报错，不相干的命令不受影响
+     *                       这里不先转成布尔值：写错了在取客户端时才报错（服务启动时会取一次）
      */
     public record Settings(String baseUrl, String model, String apiKey, Integer maxTokens,
                            int timeoutSeconds, List<String> allowedHosts, String enableThinking) {
@@ -75,7 +75,7 @@ public final class ConfiguredLlmClientProvider implements LlmClientProvider {
             throw new IllegalArgumentException("没有配置模型接口的地址：设置 agent.llm.base-url，或者环境变量 EXTRACT_LLM_BASE_URL");
         }
         if (blank(name)) {
-            throw new IllegalArgumentException("没有指定模型：用 --model 传入，或者设置环境变量 EXTRACT_LLM_MODEL");
+            throw new IllegalArgumentException("没有指定模型：设置 agent.llm.model，或者环境变量 EXTRACT_LLM_MODEL");
         }
         checkAllowed(url, settings.allowedHosts());
         Boolean enableThinking = parseSwitch(settings.enableThinking(),

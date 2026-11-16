@@ -4,7 +4,6 @@ import com.cb.agent.app.document.InputGroup;
 import com.cb.agent.app.document.UploadLimits;
 import com.cb.agent.app.extract.ExtractionRequest;
 import com.cb.agent.app.extract.ExtractionTaskService;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -31,13 +30,17 @@ import java.util.Set;
  * 抽取任务的 HTTP 接口。对应方案第 13 节。
  *
  * <pre>
- *   POST   /api/v1/extractions                              提交，立刻返回任务（202）
- *   GET    /api/v1/extractions                              列出任务
- *   GET    /api/v1/extractions/{id}                         任务的状态和每份文档的情况
+ *   POST   /api/v1/extractions                                提交，立刻返回任务（202）
+ *   GET    /api/v1/extractions                                列出任务
+ *   GET    /api/v1/extractions/{id}                           任务的状态和每份文档的情况
  *   GET    /api/v1/extractions/{id}/documents/{index}/result  一份文档的抽取结果
- *   POST   /api/v1/extractions/{id}/cancel                  取消
- *   DELETE /api/v1/extractions/{id}                         删除（记录、提交上来的文件、结果）
+ *   POST   /api/v1/extractions/{id}/cancellation              取消
+ *   DELETE /api/v1/extractions/{id}                           删除（记录、提交上来的文件、结果）
  * </pre>
+ *
+ * <p>接口按 REST 的习惯来：地址是资源的名字（名词），做什么由 HTTP 方法表示，结果由状态码表示
+ * （新建的任务回 202 和 {@code Location}，删除回 204，出错的见 {@link ApiExceptionHandler}）。
+ * "取消"不是增删改查里的哪一种，所以把它做成任务下面的一样东西：给任务提交一个取消请求（cancellation）。
  *
  * <p>这个类只做三件事：把请求读成应用层认识的样子（{@link ApiRequests}），调用 {@link ExtractionTaskService}，
  * 把结果回出去。出错的情况由 {@link ApiExceptionHandler} 统一回，这里不处理。
@@ -47,7 +50,6 @@ import java.util.Set;
  */
 @RestController
 @RequestMapping("/api/v1/extractions")
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class ExtractionController {
 
     /** 幂等键也可以放在这个请求头里，和放在请求体里的 {@code idempotencyKey} 是一回事。 */
@@ -89,7 +91,7 @@ public class ExtractionController {
     }
 
     /**
-     * 提交（multipart 表单）。文件用 {@code files} 上传，可以有多个，算一组（相当于命令行里给了一个目录）；
+     * 提交（multipart 表单）。文件用 {@code files} 上传，可以有多个，算一组（同一份文档的几页合成一份，不同文档的分开）；
      * 其余的是表单里的文字项：{@code skill}、{@code name}（文档名）、{@code idempotencyKey}，以及几个引擎参数。
      * <pre>
      *   curl -F skill=personnel-appointment -F "files=@form.json" http://127.0.0.1:8080/api/v1/extractions
@@ -154,7 +156,8 @@ public class ExtractionController {
     }
 
     /**
-     * 一份文档的抽取结果。内容和命令行 {@code extract} 写出来的文件相同，另外多了 skill、routing、files 三项。
+     * 一份文档的抽取结果：值（{@code data}）、每个值的状态和出处（{@code fields}）、统计（{@code summary}），
+     * 以及 skill、routing、files 三项。各项的含义见 {@link ExtractionTaskService#result}。
      *
      * @param index 文档在任务里的序号，从 0 开始（任务的 {@code documents[].index}）
      */
@@ -165,8 +168,12 @@ public class ExtractionController {
                 .body(tasks.result(id, index).getBytes(StandardCharsets.UTF_8));
     }
 
-    /** 取消。正在处理的文档要等它停下来，所以回来时任务的状态可能还是 running（{@code cancelRequested} 是 true）。 */
-    @PostMapping("/{id}/cancel")
+    /**
+     * 取消：给任务提交一个取消请求，不用带请求体。回来的是任务现在的样子。
+     * 正在处理的文档要等它停下来，所以回来时任务的状态可能还是 running（{@code cancelRequested} 是 true）。
+     * 重复提交不出错；任务已经结束了再提交，任务不变。
+     */
+    @PostMapping("/{id}/cancellation")
     Map<String, Object> cancel(@PathVariable("id") String id) {
         return tasks.cancel(id);
     }

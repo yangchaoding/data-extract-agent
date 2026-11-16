@@ -65,7 +65,7 @@ class LayerRulesTest {
     void app不依赖api() {
         noClasses().that().resideInAPackage(ROOT + ".app..")
                 .should().dependOnClassesThat().resideInAPackage(ROOT + ".api..")
-                .because("应用层不该知道请求是从命令行来的还是从 HTTP 来的")
+                .because("应用层不该知道请求是从哪种接入方式来的")
                 .check(classes);
     }
 

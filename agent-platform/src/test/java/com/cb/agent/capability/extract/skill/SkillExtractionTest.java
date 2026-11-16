@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SkillExtractionTest {
 
-    private static final Path SKILL_DIR = Path.of("..", ".claude", "skills", "personnel-appointment");
+    /** 项目自带的 skill。测试的当前目录就是项目目录。 */
+    private static final Path SKILL_DIR = Path.of("skills", "personnel-appointment");
 
     @Test
     void 干部任免审批表的字段定义和引擎参数() {

@@ -295,7 +295,7 @@ public class ExtractionTaskService implements AutoCloseable {
             List<Document> read = documents.read(request.documents().get(g));
             for (int i = 0; i < read.size(); i++) {
                 docs.add(new Doc(docs.size(), g, i, read.get(i).name(), read.get(i).pageCount(),
-                        FileTrace.fileNames(read.get(i))));
+                        read.get(i).files()));
             }
         }
         if (docs.size() > settings.queueCapacity()) {
@@ -401,7 +401,8 @@ public class ExtractionTaskService implements AutoCloseable {
     }
 
     /**
-     * 任务里一份文档的抽取结果，JSON 文字。内容和命令行 {@code extract} 写出来的文件相同，
+     * 任务里一份文档的抽取结果，JSON 文字。里面是抽取引擎给出的那几项：{@code document}、{@code schema}、
+     * {@code data}（值）、{@code fields}（每个值的状态、原文摘抄和出处）、{@code summary}（统计），
      * 另外多三项：{@code skill}（用的是哪个 skill 的哪一版）、{@code routing}（skill 是怎么定的）、
      * {@code files}（这份文档是从哪几个文件读出来的：ID、内容的哈希、各自对应文档的哪几页）；
      * 每个值的出处（{@code locator}）里多 {@code file_id} 和 {@code file_hash}，指明证据在哪个文件上。
@@ -784,7 +785,7 @@ public class ExtractionTaskService implements AutoCloseable {
     }
 
     /**
-     * 结果文件的内容：命令行写出来的那些，加上 skill、routing、files 三项，
+     * 结果文件的内容：抽取引擎给出的那些，加上 skill、routing、files 三项，
      * 每个值的出处里再补上文件那一层（{@code file_id}、{@code file_hash}，见 {@link FileTrace}）。
      */
     private static Map<String, Object> resultMap(ExtractionTask task, Doc doc, Outcome outcome) {

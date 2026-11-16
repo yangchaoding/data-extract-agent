@@ -47,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * 抽取任务：提交、排队、在后台抽取、查状态、取结果、取消、删除，以及服务重启之后接着做。
  *
  * <p>模型是假的（{@link ControlledLlm} 包着 {@link RuleLlm}：可以让它停住、让它出错），其余都是真的：
- * 读的是示例任免表和测试用的合同，用的是仓库里的 personnel-appointment 这个 skill，任务存在临时目录里。
+ * 读的是示例任免表和测试用的合同，用的是项目自带的 personnel-appointment 这个 skill，任务存在临时目录里。
  */
 class ExtractionTaskServiceTest {
 
@@ -62,7 +62,7 @@ class ExtractionTaskServiceTest {
     private final ControlledLlm llm = new ControlledLlm(new RuleLlm(PersonnelFormRules.rules()));
     private final DocumentReadService documents =
             new DocumentReadService(new DocumentLoader(List.of(new PaddleOcrVlJsonReader())));
-    private final ExtractService extraction = new ExtractService((model, baseUrl) -> llm, "../.claude/skills");
+    private final ExtractService extraction = new ExtractService((model, baseUrl) -> llm, Path.of("skills"));
     /** 计量收到的每一条：skill、状态、模型调用次数。 */
     private final List<String> metered = new CopyOnWriteArrayList<>();
     private final List<ExtractionTaskService> services = new ArrayList<>();

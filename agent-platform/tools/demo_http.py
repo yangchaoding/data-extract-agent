@@ -1,10 +1,10 @@
-"""阶段五的 HTTP 演示：用仓库的虚构样例走完提交、轮询、取结果和清理。
+"""HTTP 接口的演示：用仓库的虚构样例走完读取、提交、轮询、取结果和清理。
 
-先启动 tools/demo_model.py，再用 serve 启动 Java 服务。这个脚本只是调用方，
+先启动 tools/demo_model.py，再启动 Java 服务（做法见 docs/03-batch-http.md）。这个脚本只是调用方，
 没有自己的抽取逻辑；所有文档读取、路由、排队、抽取、核对和存储都由 Java 服务完成。
 仅使用 Python 标准库，不需要安装依赖。默认从脚本所在的项目读取样例，工作目录不限。
 
-    python tools/demo_http.py --base-url http://127.0.0.1:8080 --token demo-token
+    python tools/demo_http.py --base-url http://127.0.0.1:8080
     python tools/demo_http.py --write-request data/demo-request.json
 
 --write-request 只生成一个批量请求文件，不连接服务。演示模式仅删除自己新建的任务。
@@ -16,7 +16,6 @@ import argparse
 import base64
 import hashlib
 import json
-import os
 from pathlib import Path
 import sys
 import time
@@ -53,18 +52,18 @@ def batch_request() -> dict:
 class Client:
     """简单的 HTTP 调用方，失败回应也解析成 JSON，便于演示程序检查状态码。"""
 
-    def __init__(self, base_url: str, token: str | None, timeout: float = 15):
+    def __init__(self, base_url: str, timeout: float = 15):
         self.base_url = base_url.rstrip("/")
-        self.token = token
         self.timeout = timeout
 
     def request(self, method: str, endpoint: str, payload: dict | None = None,
                 data: bytes | None = None, content_type: str | None = None,
                 headers: dict | None = None) -> tuple[int, dict | None]:
-        """发送请求，返回状态码及 JSON 内容；204 返回 None。字节请求自动带 Content-Length。"""
+        """发送请求，返回状态码及 JSON 内容；204 返回 None。字节请求自动带 Content-Length。
+
+        请求里不带 Authorization：接口不核对调用方的身份。
+        """
         request_headers = dict(headers or {})
-        if self.token:
-            request_headers["Authorization"] = "Bearer " + self.token
         if payload is not None:
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             content_type = "application/json"
@@ -127,7 +126,7 @@ def metric(client: Client, name: str) -> float:
 
 
 def demonstrate(client: Client, timeout: float) -> None:
-    """走完阶段五主要接口并清理这次演示创建的任务。"""
+    """走完主要的接口并清理这次演示创建的任务。"""
     created = []
     try:
         status, skills = client.request("GET", "/api/v1/skills")
@@ -136,14 +135,19 @@ def demonstrate(client: Client, timeout: float) -> None:
                          "extractable": skill["extractable"]} for skill in skills["skills"]])
 
         payload = batch_request()
+        status, read = client.request("POST", "/api/v1/documents", {"documents": payload["documents"]})
+        require(status == 200, f"读取文档失败：HTTP {status} {read}")
+        emit("documents", [{"name": doc["name"], "title": doc["title"], "pages": doc["page_count"],
+                            "blocks": len(doc["blocks"]), "reader": doc["reader"]} for doc in read["documents"]])
+
         status, chunks = client.request("POST", "/api/v1/chunks", {"documents": payload["documents"][:1]})
         require(status == 200, f"切片预览失败：HTTP {status} {chunks}")
         emit("chunks", [{"name": doc["name"], "pages": doc["pageCount"],
                          "chunks": doc["chunkCount"]} for doc in chunks["documents"]])
 
-        status, routes = client.request("POST", "/api/v1/route", {"documents": payload["documents"]})
+        status, routes = client.request("POST", "/api/v1/routings", {"documents": payload["documents"]})
         require(status == 200, f"规则路由失败：HTTP {status} {routes}")
-        emit("route", [{"name": doc["name"], "skill": doc["routing"]["skill"],
+        emit("routings", [{"name": doc["name"], "skill": doc["routing"]["skill"],
                         "method": doc["routing"]["method"], "score": doc["routing"]["score"]}
                        for doc in routes["documents"]])
 
@@ -202,11 +206,6 @@ def demonstrate(client: Client, timeout: float) -> None:
             "llmCalls": metric(client, "agent.extraction.llm.calls"),
         })
 
-        if client.token:
-            status, error = Client(client.base_url, None).request("GET", "/api/v1/skills")
-            require(status == 401, "配置了令牌的服务允许无令牌访问 API")
-            emit("unauthorized", {"http": status, "code": error["error"]["code"]})
-
         for own_id in list(created):
             status, _ = client.request("DELETE", "/api/v1/extractions/" + own_id)
             require(status == 204, f"删除演示任务失败：HTTP {status}")
@@ -216,7 +215,7 @@ def demonstrate(client: Client, timeout: float) -> None:
         # 演示失败时也只清理自己创建的任务；不按列表批量删除，避免碰到调用方的其他工作。
         for own_id in created:
             try:
-                client.request("POST", f"/api/v1/extractions/{own_id}/cancel")
+                client.request("POST", f"/api/v1/extractions/{own_id}/cancellation")
                 client.poll(own_id, timeout)
                 client.request("DELETE", "/api/v1/extractions/" + own_id)
             except Exception as error:
@@ -228,9 +227,8 @@ def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="阶段五 HTTP 演示，只使用仓库里的虚构样例")
+    parser = argparse.ArgumentParser(description="HTTP 接口的演示，只使用仓库里的虚构样例")
     parser.add_argument("--base-url", default="http://127.0.0.1:8080", help="Java 服务地址，不带 /api/v1")
-    parser.add_argument("--token", default=os.environ.get("AGENT_API_TOKEN"), help="服务的 Bearer 令牌，也可用 AGENT_API_TOKEN")
     parser.add_argument("--timeout", type=float, default=90, help="每个任务最长等待秒数（默认 90）")
     parser.add_argument("--write-request", type=Path, help="只把批量请求写入这个 JSON 文件，不连接服务")
     args = parser.parse_args()
@@ -241,7 +239,7 @@ def main() -> None:
         args.write_request.write_text(json.dumps(batch_request(), ensure_ascii=False, indent=2), encoding="utf-8")
         print("已生成批量请求：" + str(args.write_request))
         return
-    demonstrate(Client(args.base_url, args.token), args.timeout)
+    demonstrate(Client(args.base_url), args.timeout)
 
 
 if __name__ == "__main__":

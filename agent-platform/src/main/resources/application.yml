@@ -1,11 +1,8 @@
 # 应用配置。每加一个能力，在这里加它的配置段。
+# 每一项都可以不改这个文件，用环境变量（下面 ${…} 里的名字）或者启动参数（--配置项=值）来改。
 spring:
   application:
     name: agent-platform
-  main:
-    # 命令行方式运行时不需要启动横幅和"Starting… / Started…"这两行启动日志
-    banner-mode: "off"
-    log-startup-info: false
   servlet:
     multipart:
       # 表单上传的大小不在这里限制，由下面 agent.api 的几项统一管：那边报出来的原因更清楚
@@ -13,16 +10,11 @@ spring:
       max-file-size: -1
       max-request-size: -1
 
-logging:
-  level:
-    root: warn
-    com.cb.agent: info
-
-# ---- 下面 server、management 两段只在作为服务运行时（serve）起作用 ----
 server:
-  # 在哪个地址上监听。默认只在本机：别的机器连不进来，所以可以不配令牌。
-  # 要让别的机器调用时改成这台机器的地址（或者 0.0.0.0 表示所有网卡），这时必须同时配上 agent.api.token，
-  # 否则服务拒绝启动：没有令牌的话，网络上任何能连到这个端口的人都能提交文档、取走结果
+  # 在哪个地址上监听。默认只在本机，别的机器连不进来。
+  # 要让别的机器调用时改成这台机器的地址（或者 0.0.0.0 表示所有网卡）。
+  # 接口不核对调用方的身份（不用带令牌）：放开之后，网络上能连到这个端口的都可以提交文档、取走结果，
+  # 谁能连过来要靠网络或网关来管
   address: ${AGENT_SERVER_ADDRESS:127.0.0.1}
   port: ${AGENT_SERVER_PORT:8080}
 
@@ -30,7 +22,7 @@ management:
   endpoints:
     web:
       exposure:
-        # 开两个：/actuator/health 健康检查，/actuator/metrics 指标。它们不用令牌，里面只有数，没有文档的内容
+        # 开两个：/actuator/health 健康检查，/actuator/metrics 指标。里面只有数，没有文档的内容
         include: health,metrics
   endpoint:
     health:
@@ -42,11 +34,15 @@ management:
       enabled: false
 
 agent:
+  # 程序目录。下面两项（store.dir、skills.dir）写的相对路径都按它算，不按启动时的当前目录算，
+  # 所以不管在 IDE 里运行还是用 java -jar、也不管在哪个目录下执行命令，用的都是同一处。
+  # 留空（默认）时由程序自己定：从构建输出运行（IDE 里直接运行，或者 java -jar target/xxx.jar）是项目目录，
+  # 也就是 pom.xml 所在的那个目录；jar 被拿到别处运行时是 jar 所在的目录。
+  # 要放到别处时在这里写明；服务启动时的日志里会打印算出来的 skill 目录和任务目录
+  home: ${AGENT_HOME:}
+
   # HTTP 接口
   api:
-    # 令牌。配了之后，/api/ 下的请求都要带 Authorization: Bearer <令牌>。留空表示不检查，只在本机监听时可以留空。
-    # 不要把真的令牌写在这个文件里，用环境变量给
-    token: ${AGENT_API_TOKEN:}
     # 一次请求里能交来多少东西。识别结果一页十几 KB，正常的请求离这些上限很远，设上限是为了挡住写错了的和恶意的请求
     max-documents: 20            # 最多几份文档（几组文件）
     max-files: 200               # 最多几个文件，各份文档加在一起
@@ -64,18 +60,21 @@ agent:
     retention-days: ${AGENT_TASKS_RETENTION_DAYS:30}
 
   # 任务存在哪：提交上来的文件、任务的状态、抽取结果都在这个目录下，一个任务一个子目录。
-  # 相对路径按程序的当前目录算。里面是文档的原文和抽出来的个人信息：目录放在哪、谁能读，部署时要定好。
+  # 相对路径按程序目录算（见上面的 agent.home），默认就是项目目录下的 data/tasks；也可以写绝对路径。
+  # 里面是文档的原文和抽出来的个人信息：目录放在哪、谁能读，部署时要定好。
   # 现在只支持单个实例，不要让两个服务指向同一个目录
   store:
     dir: ${AGENT_STORE_DIR:data/tasks}
 
-  # skill 的目录：每个子目录是一个 skill，里面有 skill.yaml（清单）和 SKILL.md（做法说明）。
-  # 相对路径按程序的当前目录算。默认指向仓库里 Claude Code 用的那个目录，两边用的是同一份 skill
+  # skill 的目录：每个子目录是一个 skill，里面有 skill.yaml（清单）、SKILL.md（做法说明）和字段定义。
+  # 相对路径按程序目录算，默认就是项目目录下的 skills；也可以写绝对路径。
+  # 部署时把 skills 目录和 jar 放在一起，或者在这里写明它在哪。目录不存在时服务拒绝启动，并说明找的是哪
   skills:
-    dir: ${AGENT_SKILLS_DIR:../.claude/skills}
+    dir: ${AGENT_SKILLS_DIR:skills}
 
   # 模型接口（OpenAI 兼容）。每一项都可以用环境变量改，优先级和 Python 版相同：
-  #   命令行参数（--model、--base-url） > EXTRACT_LLM_* > OPENAI_* > 这里写的默认值
+  #   EXTRACT_LLM_* > OPENAI_* > 这里写的默认值
+  # 模型接口的地址只能在这里（或者用环境变量、启动参数）配置，HTTP 请求不能指定
   llm:
     # 接口地址，只填到 /v1，程序自动加上 /chat/completions
     base-url: ${EXTRACT_LLM_BASE_URL:${OPENAI_BASE_URL:http://10.10.10.123:9503/v1}}
@@ -91,9 +90,9 @@ agent:
     enable-thinking: ${EXTRACT_LLM_ENABLE_THINKING:}
     # 单次请求最长等多少秒
     timeout-seconds: 300
-    # 整个服务同时发给模型接口的调用数的上限，所有任务加在一起（只在 serve 方式下起作用）。
+    # 整个服务同时发给模型接口的调用数的上限，所有任务加在一起。
     # 按模型服务承受得住的量来设。指标 agent.llm.waiting 一直不是 0，说明它设小了，或者模型服务太慢
     max-concurrency: ${AGENT_LLM_MAX_CONCURRENCY:8}
     # 允许连接的主机，多个用逗号隔开。抽取时文档的内容会发给模型接口，所以只允许发往登记过的地址；
-    # 接口地址的主机不在这里时，程序拒绝调用并提示怎么加。本机地址（localhost、127.x）总是允许的
+    # 接口地址的主机不在这里时，服务拒绝启动并提示怎么加。本机地址（localhost、127.x）总是允许的
     allowed-hosts: ${EXTRACT_LLM_ALLOWED_HOSTS:10.10.10.123}
