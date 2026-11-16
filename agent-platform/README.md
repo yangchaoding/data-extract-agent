@@ -56,7 +56,8 @@
 **2026-11-16 调整：接入方式只留 HTTP，接口按 RESTful 的习惯来，项目用到的文件都收进本目录。** 原来不带参数启动时执行的是命令行（打印用法就退出），要加 `serve` 才是服务；现在启动就是服务。具体改了这些：
 
 - 命令行入口（`inspect`、`chunks`、`skills`、`extract`）删掉了。原来只有命令行能做的"把文档读进来看一眼"，加了接口 `POST /api/v1/documents`；其余三个本来就有对应的接口。
-- 接口的令牌校验删掉了：没有 `agent.api.token` 这项配置，请求不用带 `Authorization`。"在别的机器能连的地址上监听、又没配令牌时拒绝启动"这道检查也跟着没有了。默认仍然只在本机监听；放开之后谁能连过来，要靠网络或网关来管。
+- 接口的令牌校验删掉了：没有 `agent.api.token` 这项配置，请求不用带 `Authorization`。"在别的机器能连的地址上监听、又没配令牌时拒绝启动"这道检查也跟着没有了。
+- **默认在所有网卡上监听，别的机器也能调用，不做限制**（`server.address` 默认是 `0.0.0.0`）。原来默认是 `127.0.0.1`，只有本机能连；服务只在内网用、不部署到公网，按使用方的要求放开了。只想让本机连时改回 `127.0.0.1`。
 - 命令行才有的两样没有保留：直接给一份字段定义文件（`--schema`）、临时换模型接口（`--model`、`--base-url`）。前者改成把字段定义做成一个 skill（放进 skill 目录就能用，不用重启），后者在启动服务时用 `--agent.llm.base-url`、`--agent.llm.model` 定。请求来自网络，这两样不能由调用方指定。
 - **接口地址里不放动词。** 地址是资源的名字，做什么由 HTTP 方法表示。有两个地址原来是动词，改了：`POST /api/v1/route` 改成 `POST /api/v1/routings`，`POST /api/v1/extractions/{id}/cancel` 改成 `POST /api/v1/extractions/{id}/cancellation`。**旧地址没有保留，再调用会回 404。** 其余的接口本来就是这种写法，没有动。
 - **项目用到的文件都放在本目录下，不再用仓库根目录的东西。**
@@ -70,7 +71,7 @@
 
 这次调整带来一个要留意的地方：**任免表的字段定义现在有两份**，这里的 `skills/personnel-appointment/schema.yaml` 和 Python 版的 `examples/schemas/personnel_appointment.yaml`，改了一边不会自动带上另一边。`ExtractServiceTest` 会拿这里的一份和测试输入里从 Python 版复制来的那一份比较，内容不一样了测试就失败。
 
-验收：JDK 21 下 `mvn package` 通过，360 项测试全部成功（命令行的 27 项测试删掉了，它们检查的读取、切片、抽取结果改成通过 HTTP 接口检查）；用打包后的 JAR 和本机假模型把四篇教程里的步骤重新跑了一遍。启动方式实际试过三种：在仓库根目录下执行 `java -jar agent-platform/target/…jar`；照 IDE 的做法，在仓库根目录下用 `target/classes` 直接运行主类；把 jar 拷到别的目录运行。前两种用的都是本目录下的 `skills` 和 `data/tasks`，仓库根目录下没有多出任何文件；第三种用的是 jar 旁边的 `skills` 和 `data/tasks`，旁边没有 `skills` 时拒绝启动并说明原因。没有验证的：没有在真实的网卡上放开监听试过（Windows 上会弹防火墙的询问），放开时启动日志的写法由单元测试检查；没有在 IntelliJ IDEA 里点"运行"试过，上面"照 IDE 的做法"是在命令行里用同样的类路径和当前目录启动的。
+验收：JDK 21 下 `mvn package` 通过，360 项测试全部成功（命令行的 27 项测试删掉了，它们检查的读取、切片、抽取结果改成通过 HTTP 接口检查）；用打包后的 JAR 和本机假模型把四篇教程里的步骤重新跑了一遍。启动方式实际试过三种：在仓库根目录下执行 `java -jar agent-platform/target/…jar`；照 IDE 的做法，在仓库根目录下用 `target/classes` 直接运行主类；把 jar 拷到别的目录运行。前两种用的都是本目录下的 `skills` 和 `data/tasks`，仓库根目录下没有多出任何文件；第三种用的是 jar 旁边的 `skills` 和 `data/tasks`，旁边没有 `skills` 时拒绝启动并说明原因。没有验证的：没有在 IntelliJ IDEA 里点"运行"试过，上面"照 IDE 的做法"是在命令行里用同样的类路径和当前目录启动的。监听改成默认所有网卡之后又构建了一次（360 项测试全部成功），用打包后的 JAR 按默认配置启动，在这台机器上分别用 `127.0.0.1` 和它的两个网卡地址调用，读取和列 skill 的接口都回 200；没有从另一台机器上连过来试（那还要看这台机器的防火墙放不放行）。
 
 **当前部署是单个实例、本机文件存储。** 文件哈希指向提交的识别结果或 txt；原始 PDF、扫描件的留存和展示会在后续读取阶段接入。证据位置最细到版面块（PaddleOCR-VL 是 `BLOCK`，Xiaomi-OCR 是 `PAGE`，txt 是 `LINE`），值本身的精细位置（单元格、字）等待读取器提供，因此 `value_regions` 仍为空。
 
@@ -124,11 +125,11 @@ mvn package
 java -jar target/agent-platform-0.1.0-SNAPSHOT.jar
 ```
 
-不用带参数。也可以在 IDE 里直接运行 `com.cb.agent.AgentPlatformApplication`。日志里出现"服务已启动：http://127.0.0.1:8080…"就是好了，这一行同时写着实际用的 skill 目录和任务存储目录；按 Ctrl+C 停止。
+不用带参数。也可以在 IDE 里直接运行 `com.cb.agent.AgentPlatformApplication`。日志里出现"服务已启动：http://0.0.0.0:8080…"就是好了（`0.0.0.0` 表示所有网卡都在监听），这一行同时写着实际用的 skill 目录和任务存储目录；按 Ctrl+C 停止。
 
 接口是 RESTful 的写法：地址是资源的名字，做什么由 HTTP 方法表示，结果由状态码表示；请求和回应都是 JSON（上传文件时也可以用 multipart 表单），出错时回应统一是 `{"error": {"code": "…", "message": "…"}}`。
 
-接口一览（都在 `http://127.0.0.1:8080` 下，请求不用带令牌）：
+接口一览（本机调用时都在 `http://127.0.0.1:8080` 下，别的机器把 `127.0.0.1` 换成这台机器的地址；请求不用带令牌）：
 
 | 方法和地址 | 用途 | 成功时 |
 |---|---|---|
@@ -156,7 +157,7 @@ curl -s -F "skill=personnel-appointment" -F "files=@samples/personnel_form_1.6.j
 | 配置项 | 环境变量 | 默认 | 含义 |
 |---|---|---|---|
 | `server.port` | `AGENT_SERVER_PORT` | 8080 | 端口 |
-| `server.address` | `AGENT_SERVER_ADDRESS` | 127.0.0.1 | 在哪个地址上监听。默认只有本机能连 |
+| `server.address` | `AGENT_SERVER_ADDRESS` | 0.0.0.0 | 在哪个地址上监听。默认是所有网卡，本机和别的机器都能连；只想让本机连时改成 127.0.0.1 |
 | `agent.llm.base-url`、`agent.llm.model` | `EXTRACT_LLM_BASE_URL`、`EXTRACT_LLM_MODEL` | 内网的 `cb-llm` | 模型接口。主机要在 `agent.llm.allowed-hosts` 里，否则服务拒绝启动 |
 | `agent.store.dir` | `AGENT_STORE_DIR` | `data/tasks` | 任务存在哪 |
 | `agent.skills.dir` | `AGENT_SKILLS_DIR` | `skills` | skill 的目录 |
@@ -164,7 +165,7 @@ curl -s -F "skill=personnel-appointment" -F "files=@samples/personnel_form_1.6.j
 
 **`agent.store.dir`、`agent.skills.dir` 写的相对路径按程序目录算，不按启动时的当前目录算。** 程序目录不用配置：从构建输出运行时（IDE 里直接运行，或者 `java -jar target/…jar`）就是本目录，所以默认用的是本目录下的 `data/tasks` 和 `skills`，在哪个目录下执行命令都一样。把 jar 拿到别处部署时，程序目录是 jar 所在的目录：把 `skills` 目录和 jar 放在一起，或者把这两项写成绝对路径。
 
-**接口不核对调用方的身份。** 默认只在本机监听；把 `server.address` 改成别的机器能连的地址之后，网络上能连到这个端口的都可以提交文档、取走结果，谁能连过来要靠网络或网关来管。模型接口、存储目录、skill 目录、并发数只能在服务这边配置，HTTP 请求不能指定。
+**接口不核对调用方的身份，监听也不做限制。** 默认在所有网卡上监听（服务只在内网用，不部署到公网），能连到这个端口的机器都可以提交文档、取走结果；只想让本机连时把 `server.address` 改成 `127.0.0.1`。模型接口、存储目录、skill 目录、并发数只能在服务这边配置，HTTP 请求不能指定。
 
 详细的步骤和输出的解释：读取见 [docs/01-read-paddleocr-vl.md](docs/01-read-paddleocr-vl.md) 和 [docs/04-read-txt-xiaomi-ocr.md](docs/04-read-txt-xiaomi-ocr.md)，抽取一份文档见 [docs/02-extract-by-skill.md](docs/02-extract-by-skill.md)，批量提交、全部接口、存储和观测见 [docs/03-batch-http.md](docs/03-batch-http.md)。
 

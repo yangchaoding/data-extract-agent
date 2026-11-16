@@ -25,8 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 整个应用能不能装配起来，而且装配起来就是一个 HTTP 服务。
  *
- * <p>别的测试大多是直接 new 出对象来测的。这里按真实的方式启动应用：不给任何命令，只用启动参数改三样，
- * 都是为了让测试不碰外面的东西：端口用随机的；任务存到临时目录，不写进默认的真实任务目录；
+ * <p>别的测试大多是直接 new 出对象来测的。这里按真实的方式启动应用：不给任何命令，只用启动参数改四样，
+ * 都是为了让测试不碰外面的东西：只在本机监听（默认是所有网卡，Windows 上那样做会弹出防火墙的询问）；
+ * 端口用随机的；任务存到临时目录，不写进默认的真实任务目录；
  * 模型接口指到本机一个不会有人监听的地址（启动时只检查配置，不会去连。不写的话用的是环境变量里的地址，
  * 换一台机器结果就可能不一样）。
  */
@@ -39,8 +40,8 @@ class AgentPlatformApplicationTests {
     void 不给任何命令_启动之后就是HTTP服务_各层都接上了() throws Exception {
         SpringApplication app = new SpringApplication(AgentPlatformApplication.class);
         app.setRegisterShutdownHook(false); // 测试自己关闭
-        try (ConfigurableApplicationContext context = app.run("--server.port=0", "--agent.store.dir=" + store,
-                "--agent.llm.base-url=http://127.0.0.1:9/v1", "--agent.llm.model=test")) {
+        try (ConfigurableApplicationContext context = app.run("--server.address=127.0.0.1", "--server.port=0",
+                "--agent.store.dir=" + store, "--agent.llm.base-url=http://127.0.0.1:9/v1", "--agent.llm.model=test")) {
             // 是带着 Web 容器的应用，端口已经在监听
             WebServerApplicationContext web = assertInstanceOf(WebServerApplicationContext.class, context);
             int port = web.getWebServer().getPort();

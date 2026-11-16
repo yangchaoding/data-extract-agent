@@ -72,10 +72,10 @@ java -jar target/agent-platform-0.1.0-SNAPSHOT.jar --agent.llm.base-url=http://1
 日志里出现这一行就是启动好了：
 
 ```text
-服务已启动：http://127.0.0.1:8080（只有本机能连）。skill 目录 D:\Developer\Projects\Personal\claudecode-Fable-5\agent-platform\skills，任务存在 D:\Developer\Projects\Personal\claudecode-Fable-5\agent-platform\data\demo-http
+服务已启动：http://0.0.0.0:8080（别的机器可以连；接口不核对调用方的身份，谁能连过来由网络或网关来管）。skill 目录 D:\Developer\Projects\Personal\claudecode-Fable-5\agent-platform\skills，任务存在 D:\Developer\Projects\Personal\claudecode-Fable-5\agent-platform\data\demo-http
 ```
 
-服务监听 `http://127.0.0.1:8080`，本次演示的文件保存在 `data/demo-http/`。后面三个参数都是为了演示加的：前两个把模型接口指到假模型，第三个把演示的任务和平时的分开存。什么参数都不带也能启动，那时用的是 `application.yml` 里的配置。
+服务在所有网卡的 8080 端口上监听，本机用 `http://127.0.0.1:8080` 调用，本次演示的文件保存在 `data/demo-http/`。后面三个参数都是为了演示加的：前两个把模型接口指到假模型，第三个把演示的任务和平时的分开存。什么参数都不带也能启动，那时用的是 `application.yml` 里的配置。
 
 使用真实模型时，把 `agent.llm.base-url` 和 `agent.llm.model` 改成部署的配置。模型主机要在 `agent.llm.allowed-hosts` 中，本机地址自动允许。服务启动时检查模型配置，不会先发一条模型请求。
 
@@ -258,7 +258,7 @@ curl.exe -s http://127.0.0.1:8080/actuator/metrics/agent.extraction.llm.calls
 
 **要不要带令牌。** 不用。接口不核对调用方的身份，请求里带不带 `Authorization` 都一样，带了也没有人看。
 
-**要让别的机器调用。** 服务默认只在本机监听（`server.address` 是 `127.0.0.1`），别的机器连不进来。启动时加 `--server.address=0.0.0.0`（所有网卡），或者写这台机器的地址，也可以用环境变量 `AGENT_SERVER_ADDRESS`。**放开之后，网络上能连到这个端口的都可以提交文档、取走结果、删除任务**，而结果里是个人信息：谁能连过来要靠网络或网关来管。启动日志里"服务已启动"那一行的括号里会写明别的机器可以连。按调用方授权和场景码属于 Skill 中心阶段。（这一条没有在真实的网卡上试过，那一行日志的写法由 `ServerConfigTest` 检查。）
+**别的机器怎么调用。** 服务默认在所有网卡上监听（`server.address` 是 `0.0.0.0`），不用另外配置：别的机器把地址里的 `127.0.0.1` 换成这台机器的地址就能调用。别的机器连不上时，多半是这台机器的防火墙拦住了：Windows 上第一次这样启动会弹出防火墙的询问，要点"允许"；没弹或者当时点了取消，就在防火墙里给这个端口加一条入站规则。**能连到这个端口的都可以提交文档、取走结果、删除任务**，而结果里是个人信息，所以服务只放在内网用，不部署到公网。只想让本机连时，启动时加 `--server.address=127.0.0.1`，也可以用环境变量 `AGENT_SERVER_ADDRESS`；启动日志里"服务已启动"那一行的括号里会写明是只有本机能连，还是别的机器可以连。按调用方授权和场景码属于 Skill 中心阶段。（实际试过的是：用打包后的 JAR 按默认配置启动，在这台机器上用它的局域网地址调用，读取和列 skill 的接口都回 200。没有从另一台机器上连过来试，防火墙那一段没有验证。）
 
 **回 400。** 请求缺字段、参数错误、上传空文件、扩展名不是 `.json` 或 `.txt`、JSON 不是认识的识别结果、指定的 `format` 和内容对不上、skill 不存在，都会当场拒绝。响应格式为 `{"error":{"code":"bad_request","message":"具体原因"}}`，拒绝的提交不留下任务。
 

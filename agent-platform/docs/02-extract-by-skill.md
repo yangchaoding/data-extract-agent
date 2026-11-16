@@ -51,7 +51,7 @@ python tools/demo_model.py
 java -jar target/agent-platform-0.1.0-SNAPSHOT.jar --agent.llm.base-url=http://127.0.0.1:9599/v1 --agent.llm.model=demo
 ```
 
-日志里出现"服务已启动：http://127.0.0.1:8080…"就是好了。用真实的模型服务时，去掉后面两个参数（用配置里的），或者换成你的地址和模型名。
+日志里出现"服务已启动：http://0.0.0.0:8080…"就是好了。用真实的模型服务时，去掉后面两个参数（用配置里的），或者换成你的地址和模型名。
 
 后面的命令在第三个窗口执行。
 

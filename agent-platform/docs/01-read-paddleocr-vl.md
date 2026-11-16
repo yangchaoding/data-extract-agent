@@ -95,8 +95,10 @@ mvn package
 不用带任何参数。十几秒之后日志里出现这一行，就是启动好了：
 
 ```
-服务已启动：http://127.0.0.1:8080（只有本机能连）。skill 目录 D:\Developer\Projects\Personal\claudecode-Fable-5\agent-platform\skills，任务存在 D:\Developer\Projects\Personal\claudecode-Fable-5\agent-platform\data\tasks
+服务已启动：http://0.0.0.0:8080（别的机器可以连；接口不核对调用方的身份，谁能连过来由网络或网关来管）。skill 目录 D:\Developer\Projects\Personal\claudecode-Fable-5\agent-platform\skills，任务存在 D:\Developer\Projects\Personal\claudecode-Fable-5\agent-platform\data\tasks
 ```
+
+`0.0.0.0` 表示所有网卡都在监听：本机用 `http://127.0.0.1:8080` 调用（后面的命令都是这样写的），别的机器把 `127.0.0.1` 换成这台机器的地址。
 
 这个窗口要一直开着，服务就在里面运行；按 Ctrl+C 停止。后面的命令另开一个窗口执行。
 
@@ -104,7 +106,7 @@ mvn package
 
 - **也可以在 IDE 里直接运行 `com.cb.agent.AgentPlatformApplication` 这个类**，不用配置程序参数。skill 目录和任务目录是按项目目录算的，不跟着启动时的当前目录变：IDE 一般把仓库根目录当作当前目录，在那里启动实际试过，日志里这一行和上面的一样，用的还是 `agent-platform` 下的 `skills` 和 `data/tasks`。
 - **读取不调用模型。** 服务启动时会检查模型接口的配置（地址在不在允许的名单里），但不会去连，所以手边没有模型服务也能做这一篇。
-- **接口不用带令牌。** 默认只有本机能连；要让别的机器调用，见 [03-batch-http.md](03-batch-http.md) 的"常见问题"。
+- **接口不用带令牌，别的机器也能调用。** 默认在所有网卡上监听；只想让本机连、或者别的机器连不上时，见 [03-batch-http.md](03-batch-http.md) 的"常见问题"。
 
 ### 第 3 步：读一个文件
 
